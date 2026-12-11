@@ -49,8 +49,8 @@ Deploy jobs skip with a warning until these are set in **Settings → Secrets an
 | `SUPABASE_PROJECT_ID` | secret | Supabase project → Settings → General → Project ID |
 | `SUPABASE_DB_PASSWORD` | secret | The database password set when the project was created |
 | `SUPABASE_SERVICE_ROLE_KEY` | secret | Supabase project → Settings → API → service_role key (server only, lets the game save match results) |
-| `SUPABASE_URL` | variable | Supabase project → Settings → API |
-| `SUPABASE_ANON_KEY` | variable | Supabase project → Settings → API (publishable/anon key, safe for the browser) |
+
+The Supabase URL and publishable key are public and live in `apps/server/wrangler.jsonc`.
 
 Deploy jobs use a GitHub environment named `production`; add required reviewers there if you want a manual approval before each deploy.
 

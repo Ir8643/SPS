@@ -90,20 +90,9 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: steps.gate.outputs.ready == 'true'
         run: pnpm --filter @sps/client build
-        env:
-          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
       - name: Deploy Worker and client assets
         if: steps.gate.outputs.ready == 'true'
-        env:
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
-        run: |
-          args=()
-          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
-            args+=(--var "SUPABASE_URL:$SUPABASE_URL" --var "SUPABASE_ANON_KEY:$SUPABASE_ANON_KEY")
-          fi
-          pnpm --filter @sps/server exec wrangler deploy "${args[@]}"
+        run: pnpm --filter @sps/server exec wrangler deploy
       - name: Set Worker secret for saving match results
         if: steps.gate.outputs.ready == 'true' && env.SUPABASE_SERVICE_ROLE_KEY != ''
         run: printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | pnpm --filter @sps/server exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY
