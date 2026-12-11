@@ -1,0 +1,14 @@
+{
+  "name": "sps",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "dev": "pnpm --filter @sps/client build && pnpm --filter @sps/server dev",
+    "dev:client": "pnpm --filter @sps/client dev",
+    "build": "pnpm --filter @sps/shared build && pnpm --filter @sps/client build && pnpm --filter @sps/server build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  }
+}

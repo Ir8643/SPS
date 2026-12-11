@@ -1,0 +1,18 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "sps",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // The built client is served as static assets by the same Worker.
+  "assets": {
+    "directory": "../client/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/match/*", "/api/*"]
+  },
+  // One Durable Object instance per match runs the authoritative simulation.
+  "durable_objects": {
+    "bindings": [{ "name": "MATCH", "class_name": "Match" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Match"] }],
+  "observability": { "enabled": true }
+}

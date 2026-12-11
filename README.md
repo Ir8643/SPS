@@ -1,2 +1,58 @@
 # SPS
-Multiplayer FPS
+
+A 3v3 first-person shooter that runs in the browser. Design doc: https://claude.ai/artifact/3WVEz52sJv2ZgVBxqiccxw
+
+## Stack
+
+| Piece | Tech | Where it runs |
+| --- | --- | --- |
+| Client | TypeScript, Three.js, Vite | Cloudflare (static assets on the Worker) |
+| Match server | Cloudflare Durable Object, one per match, 60 Hz authoritative sim | Cloudflare |
+| Shared code | Movement, tuning, network protocol | Client and server |
+| Accounts, profiles, stats | Supabase (Auth + Postgres) | Supabase |
+
+```
+apps/client      Three.js game client
+apps/server      Worker entry + Match Durable Object (wrangler.jsonc)
+packages/shared  Code that runs on both sides
+supabase/        Supabase config and SQL migrations
+```
+
+## Run it locally
+
+Needs Node 22.19+ and pnpm (`corepack enable` or `npm i -g pnpm`).
+
+```sh
+pnpm install
+pnpm dev          # builds the client, then serves everything at http://localhost:8787
+```
+
+Open two tabs at `http://localhost:8787/?match=test` to see each other move.
+For fast client iteration run `pnpm --filter @sps/server dev` in one terminal and `pnpm dev:client` in another.
+
+Checks: `pnpm typecheck`, `pnpm test`, `pnpm build`.
+
+## CI / CD
+
+`.github/workflows/ci-cd.yml`:
+
+- **Every PR and push:** typecheck, test, build.
+- **Push to `main`:** push Supabase migrations, then deploy the Worker (client + match server) to Cloudflare.
+
+Deploy jobs skip with a warning until these are set in **Settings → Secrets and variables → Actions**:
+
+| Name | Kind | Where to get it |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | secret | Cloudflare dashboard → My Profile → API Tokens → "Edit Cloudflare Workers" template |
+| `CLOUDFLARE_ACCOUNT_ID` | secret | Cloudflare dashboard → Workers & Pages → Account ID |
+| `SUPABASE_ACCESS_TOKEN` | secret | supabase.com → Account → Access Tokens |
+| `SUPABASE_PROJECT_ID` | secret | Supabase project → Settings → General → Project ID |
+| `SUPABASE_DB_PASSWORD` | secret | The database password set when the project was created |
+| `SUPABASE_URL` | variable | Supabase project → Settings → API |
+| `SUPABASE_ANON_KEY` | variable | Supabase project → Settings → API (publishable/anon key, safe for the browser) |
+
+Deploy jobs use a GitHub environment named `production`; add required reviewers there if you want a manual approval before each deploy.
+
+## Why Durable Objects and not Supabase Realtime for gameplay
+
+Supabase Realtime is built for chat-style updates, not a 60 Hz simulation that must decide hits. A Durable Object gives each match one single-threaded server near the players. The tradeoff: Durable Objects speak WebSocket (TCP) only, so the WebTransport datagrams in the design doc are not available there. That is fine for a 3v3 prototype; if packet loss hurts feel later, the match server can move to a UDP-capable host without changing the client much.

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SPS</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #eee; font: 14px system-ui, sans-serif; }
+      #hud { position: fixed; top: 8px; left: 8px; pointer-events: none; }
+      #crosshair { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: #fff; border-radius: 50%; }
+    </style>
+  </head>
+  <body>
+    <div id="hud">Click to play. WASD move, Shift sprint, Space jump, C crouch.</div>
+    <div id="crosshair"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
