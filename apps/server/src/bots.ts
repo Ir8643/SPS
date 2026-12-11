@@ -60,21 +60,23 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
     if (brain.targetId !== target.id) {
       brain.targetId = target.id;
       brain.seenFor = 0;
-      brain.aimErrYaw = (rnd(1) - 0.5) * 0.5;
-      brain.aimErrPitch = (rnd(2) - 0.5) * 0.25;
+      brain.aimErrYaw = (rnd(1) < 0.5 ? -1 : 1) * (0.25 + rnd(13) * 0.35);
+      brain.aimErrPitch = (rnd(2) - 0.3) * 0.3;
     }
     brain.seenFor += TICK_SECONDS;
-    brain.aimErrYaw *= 0.94;
-    brain.aimErrPitch *= 0.94;
+    brain.aimErrYaw *= 0.975;
+    brain.aimErrPitch *= 0.975;
     const tp = target.move.pos;
     const aimY = tp.y + (target.move.crouched ? 0.8 : 1.25);
     const dx = tp.x - eye.x, dz = tp.z - eye.z, dy = aimY - eye.y;
-    const wantYaw = Math.atan2(-dx, -dz) + brain.aimErrYaw;
+    // Wobble so sustained fire does not laser the target.
+    const wobble = Math.sin(tick * 0.21 + brain.seed) * 0.035;
+    const wantYaw = Math.atan2(-dx, -dz) + brain.aimErrYaw + wobble;
     const wantPitch = Math.atan2(dy, Math.hypot(dx, dz)) + brain.aimErrPitch;
-    const turn = 5 * TICK_SECONDS;
+    const turn = 3.5 * TICK_SECONDS;
     yaw += Math.max(-turn, Math.min(turn, angleDiff(wantYaw, yaw)));
     pitch += Math.max(-turn, Math.min(turn, wantPitch - pitch));
-    const onTarget = Math.abs(angleDiff(wantYaw, yaw)) < 0.06 && brain.seenFor > 0.35;
+    const onTarget = Math.abs(angleDiff(wantYaw, yaw)) < 0.08 && brain.seenFor > 0.6 && bestD < 45 && target.protectedUntil <= tick / 60;
     const knife = bot.weapon.loadout[bot.weapon.slot] === "knife";
     input.ads = bestD > 12 && !knife;
     // Pulse the trigger so semi-autos fire too.
