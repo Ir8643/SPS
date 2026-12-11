@@ -1,0 +1,523 @@
+import * as THREE from "three";
+import {
+  MAPS, MODES, PLAYER, TICK_RATE, TICK_SECONDS,
+  activeWeapon, cloneMove, cloneWeapon, emptyInput, eyeHeight, lookDir, newMoveState, newWeaponState,
+  playerHeight, rayWorld, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
+  type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
+  type PlayerInput, type ServerMessage, type Vec3, type WeaponState,
+} from "@sps/shared";
+import type { Sfx } from "./audio.ts";
+import type { Hud } from "./hud.ts";
+import type { Connection } from "./net.ts";
+import type { Settings } from "./settings.ts";
+import { Avatar, FFA_ENEMY, TEAM_COLORS, addLights, buildMap } from "./world.ts";
+import { ViewModel } from "./viewmodel.ts";
+
+/** Test hook: `?autotest` accepts input without pointer lock (headless browsers). */
+const FORCE_LOCK = new URLSearchParams(location.search).has("autotest");
+
+/** Remote players are drawn this many ticks in the past (100 ms). */
+const INTERP_TICKS = 6;
+
+interface Snap { tick: number; players: Map<string, NetPlayer> }
+interface Fx { obj: THREE.Object3D; life: number; max: number; update?: (t: number) => void }
+
+const angleLerp = (a: number, b: number, t: number) => {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+};
+
+export class Game {
+  readonly renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera: THREE.PerspectiveCamera;
+  private vmScene = new THREE.Scene();
+  private vmCamera = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
+  private viewmodel = new ViewModel();
+  private map: GameMap;
+
+  // Local prediction
+  private move: MoveState;
+  private weapon: WeaponState;
+  private pending: PlayerInput[] = [];
+  private seq = 0;
+  private yaw = 0;
+  private pitch = 0;
+  private correction = new THREE.Vector3();
+  private lastCorrection = 0;
+  private alive = false;
+  private hp = 100;
+  private respawnIn = 0;
+  private wantSlot = 0;
+
+  // Server state
+  private snaps: Snap[] = [];
+  private tickOffset: number | null = null;
+  private latest: NetPlayer[] = [];
+  private teamScore: [number, number] = [0, 0];
+  private timeLeft = 0;
+  phase: Phase = "countdown";
+  names = new Map<string, string>();
+
+  // Input
+  private keys = new Set<string>();
+  private mouse = { left: false, right: false };
+  private reloadPressed = false;
+  private meleePressed = false;
+  private showBoard = false;
+  private showDebug = false;
+
+  // Rendering
+  private avatars = new Map<string, Avatar>();
+  private fx: Fx[] = [];
+  private bob = 0;
+  private eyeSmooth: number = PLAYER.eyeHeight;
+  private tilt = 0;
+  private acc = 0;
+  private last = performance.now();
+  private raf = 0;
+  private fps = 0;
+  private running = true;
+  private disposers: Array<() => void> = [];
+  private lastAmmoReload = 0;
+  private wasSliding = false;
+  private wasGrounded = true;
+
+  constructor(
+    private readonly conn: Connection,
+    private readonly myId: string,
+    readonly mode: ModeId,
+    mapId: MapId,
+    private settings: Settings,
+    private readonly sfx: Sfx,
+    private readonly hud: Hud,
+    private readonly onPause: () => void,
+  ) {
+    this.map = MAPS[mapId];
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.autoClear = false;
+    this.renderer.domElement.id = "game-canvas";
+    document.body.prepend(this.renderer.domElement);
+
+    this.camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 400);
+    this.camera.rotation.order = "YXZ";
+    this.scene.add(buildMap(this.map));
+    addLights(this.scene, this.map);
+    this.vmScene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2.2));
+    const key = new THREE.DirectionalLight(0xffffff, 1.5);
+    key.position.set(1, 2, 1);
+    this.vmScene.add(key, this.viewmodel.root);
+    this.vmCamera.aspect = innerWidth / innerHeight;
+    this.vmCamera.updateProjectionMatrix();
+
+    this.move = newMoveState({ x: 0, y: 0, z: 0 });
+    this.weapon = newWeaponState(["vanta", "hammer"]);
+    this.bindInput();
+    this.conn.onMessage((m) => this.onServer(m));
+    this.raf = requestAnimationFrame((t) => this.frame(t));
+  }
+
+  // ------------------------------------------------------------- input
+
+  private bindInput() {
+    const canvas = this.renderer.domElement;
+    const on = <K extends keyof WindowEventMap>(type: K, fn: (e: WindowEventMap[K]) => void) => {
+      addEventListener(type, fn as EventListener);
+      this.disposers.push(() => removeEventListener(type, fn as EventListener));
+    };
+    on("keydown", (e) => {
+      if (e.code === "Tab") { e.preventDefault(); this.showBoard = true; }
+      if (!this.locked) return;
+      this.keys.add(e.code);
+      if (e.code === "KeyR") this.reloadPressed = true;
+      if (e.code === "KeyV" || e.code === "KeyF") this.meleePressed = true;
+      if (e.code === "Digit1") this.wantSlot = 0;
+      if (e.code === "Digit2") this.wantSlot = 1;
+      if (e.code === "KeyQ") this.wantSlot = 1 - this.wantSlot;
+      if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
+      if (e.code === "Space" || e.code === "KeyC") e.preventDefault();
+    });
+    on("keyup", (e) => {
+      this.keys.delete(e.code);
+      if (e.code === "Tab") this.showBoard = false;
+    });
+    on("mousemove", (e) => {
+      if (!this.locked) return;
+      const zoom = 1 + (activeWeapon(this.weapon).zoom - 1) * this.weapon.ads;
+      const k = 0.0022 * this.settings.sensitivity / zoom;
+      this.yaw -= e.movementX * k;
+      this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * k));
+    });
+    on("mousedown", (e) => {
+      if (!this.locked) return;
+      if (e.button === 0) this.mouse.left = true;
+      if (e.button === 2) this.mouse.right = true;
+    });
+    on("mouseup", (e) => {
+      if (e.button === 0) this.mouse.left = false;
+      if (e.button === 2) this.mouse.right = false;
+    });
+    on("wheel", () => { if (this.locked) this.wantSlot = 1 - this.wantSlot; });
+    on("resize", () => {
+      this.camera.aspect = innerWidth / innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.vmCamera.aspect = innerWidth / innerHeight;
+      this.vmCamera.updateProjectionMatrix();
+      this.renderer.setSize(innerWidth, innerHeight);
+    });
+    on("contextmenu", (e) => e.preventDefault());
+    const lockChange = () => {
+      if (!this.locked) {
+        this.keys.clear();
+        this.mouse.left = this.mouse.right = false;
+        if (this.running) this.onPause();
+      }
+    };
+    document.addEventListener("pointerlockchange", lockChange);
+    this.disposers.push(() => document.removeEventListener("pointerlockchange", lockChange));
+    canvas.addEventListener("click", () => this.lock());
+  }
+
+  get locked() { return document.pointerLockElement === this.renderer.domElement || FORCE_LOCK; }
+  lock() { void this.renderer.domElement.requestPointerLock?.(); }
+  applySettings(s: Settings) { this.settings = s; this.sfx.volume = s.volume; }
+  setFakeLag(ms: number) { this.conn.fakeLagMs = ms; this.conn.fakeJitterMs = ms > 0 ? ms * 0.1 : 0; }
+
+  private sampleInput(): PlayerInput {
+    const k = this.keys;
+    const input = emptyInput(++this.seq);
+    input.forward = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0);
+    input.right = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0);
+    input.yaw = this.yaw;
+    input.pitch = this.pitch;
+    input.jump = k.has("Space");
+    input.sprint = k.has("ShiftLeft") || k.has("ShiftRight");
+    input.crouch = k.has("KeyC") || k.has("ControlLeft");
+    input.fire = this.mouse.left;
+    input.ads = this.mouse.right;
+    input.reload = this.reloadPressed;
+    input.melee = this.meleePressed;
+    input.slot = this.wantSlot;
+    input.viewTick = this.renderTick();
+    this.reloadPressed = false;
+    this.meleePressed = false;
+    return input;
+  }
+
+  // ------------------------------------------------------------- network
+
+  private serverTickNow(): number {
+    return performance.now() * (TICK_RATE / 1000) + (this.tickOffset ?? 0);
+  }
+  private renderTick(): number { return this.serverTickNow() - INTERP_TICKS; }
+
+  private onServer(m: ServerMessage) {
+    if (m.t !== "snap") return;
+    const sample = m.tick - performance.now() * (TICK_RATE / 1000);
+    if (this.tickOffset === null || Math.abs(sample - this.tickOffset) > 30) this.tickOffset = sample;
+    else this.tickOffset += (sample - this.tickOffset) * 0.05;
+
+    this.snaps.push({ tick: m.tick, players: new Map(m.players.map((p) => [p.id, p])) });
+    while (this.snaps.length > 40) this.snaps.shift();
+    this.latest = m.players;
+    this.teamScore = m.teamScore;
+    this.timeLeft = m.timeLeft;
+    const me = m.players.find((p) => p.id === this.myId);
+    if (me) this.hp = me.hp;
+
+    if (m.self) {
+      const wasAlive = this.alive;
+      this.alive = m.self.respawnIn <= 0 && (me?.alive ?? false);
+      this.respawnIn = m.self.respawnIn;
+      const before = new THREE.Vector3(this.move.pos.x, this.move.pos.y, this.move.pos.z);
+      let mv = cloneMove(m.self.move);
+      const ws = cloneWeapon(m.self.weapon);
+      this.pending = this.pending.filter((i) => i.seq > m.ack);
+      for (const input of this.pending) {
+        const ctx = this.moveCtx(ws);
+        mv = stepMovement(mv, input, TICK_SECONDS, ctx);
+        stepWeapon(ws, input, TICK_SECONDS, mv.sprinting, ctx.canMove && mv.mantle < 0);
+      }
+      const after = new THREE.Vector3(mv.pos.x, mv.pos.y, mv.pos.z);
+      const err = before.distanceTo(after);
+      if (!wasAlive && this.alive) {
+        // Respawned: snap camera and face the server's yaw.
+        this.correction.set(0, 0, 0);
+        const sp = m.players.find((p) => p.id === this.myId);
+        if (sp) { this.yaw = sp.yaw; this.pitch = 0; }
+      } else if (err > 0.001 && err < 3) {
+        this.correction.add(before.sub(after));
+        this.lastCorrection = err;
+      } else if (err >= 3) this.correction.set(0, 0, 0);
+      this.move = mv;
+      // Keep local trigger edge state so held buttons don't re-fire.
+      ws.triggerHeld = this.weapon.triggerHeld;
+      this.weapon = ws;
+    }
+    for (const e of m.events) this.onEvent(e);
+  }
+
+  private moveCtx(ws: WeaponState) {
+    return {
+      boxes: this.map.boxes,
+      speedMult: activeWeapon(ws).moveMult,
+      ads: ws.ads > 0.5,
+      canMove: this.alive && this.phase === "playing",
+    };
+  }
+
+  private playerName(id: string) { return this.names.get(id) ?? id; }
+  private teamOf(id: string) { return this.latest.find((p) => p.id === id)?.team ?? 0; }
+  private colorFor(p: NetPlayer) {
+    const meTeam = this.teamOf(this.myId);
+    if (!MODES[this.mode].teams) return p.id === this.myId ? TEAM_COLORS[0]! : FFA_ENEMY;
+    return p.team === meTeam ? TEAM_COLORS[0]! : TEAM_COLORS[1]!;
+  }
+
+  private onEvent(e: GameEvent) {
+    const eye = this.eyePos();
+    switch (e.e) {
+      case "shot":
+        if (e.by === this.myId) return;
+        this.tracer(e.from, e.to, 0xffe08a);
+        this.sfx.shot(weapon(e.weapon).cls, Math.hypot(e.from.x - eye.x, e.from.z - eye.z), this.pan(e.from));
+        break;
+      case "hit":
+        if (e.by === this.myId && e.target !== this.myId) {
+          this.hud.hitmarker(e.kill, e.zone === "head");
+          this.sfx.hit(e.zone === "head");
+        }
+        if (e.target === this.myId) {
+          const by = this.latest.find((p) => p.id === e.by);
+          let ang: number | null = null;
+          if (by && e.by !== this.myId) {
+            const a = Math.atan2(-(by.pos.x - this.move.pos.x), -(by.pos.z - this.move.pos.z));
+            ang = -(a - this.yaw);
+          }
+          this.hud.damage(ang);
+          this.sfx.hurt();
+        }
+        break;
+      case "kill": {
+        const color = (id: string) => (this.colorFor(this.latest.find((p) => p.id === id) ?? ({ team: 0, id } as NetPlayer)) === TEAM_COLORS[0] ? "ally" : "enemy");
+        const tags = `${e.headshot ? ' <span class="tag">HEADSHOT</span>' : ""}${e.trick && this.mode === "slipstream" ? ' <span class="tag">x2</span>' : ""}`;
+        this.hud.killfeed(`<b class="${color(e.killer)}">${esc(this.playerName(e.killer))}</b> <span class="weap">[${esc(weapon(e.weapon).name)}]</span> <b class="${color(e.victim)}">${esc(this.playerName(e.victim))}</b>${tags}`);
+        if (e.killer === this.myId && e.victim !== this.myId) {
+          this.sfx.kill();
+          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : "+100";
+          this.hud.popup(e.headshot ? `${pts} HEADSHOT` : pts);
+        }
+        if (e.victim === this.myId) this.hud.message(`Killed by <b>${esc(this.playerName(e.killer))}</b> &middot; ${esc(weapon(e.weapon).name)}`, 3);
+        break;
+      }
+      case "boom":
+        this.explosion(e.at);
+        this.sfx.boom(Math.hypot(e.at.x - eye.x, e.at.z - eye.z));
+        break;
+      case "melee":
+        if (e.by !== this.myId) this.sfx.swing();
+        break;
+      case "msg":
+        this.hud.killfeed(`<span class="weap">${esc(e.text)}</span>`);
+        break;
+    }
+  }
+
+  private pan(p: Vec3) {
+    const dx = p.x - this.move.pos.x, dz = p.z - this.move.pos.z;
+    const right = { x: Math.cos(this.yaw), z: -Math.sin(this.yaw) };
+    const d = Math.hypot(dx, dz) || 1;
+    return Math.max(-1, Math.min(1, (dx * right.x + dz * right.z) / d));
+  }
+
+  // ------------------------------------------------------------- effects
+
+  private tracer(from: Vec3, to: Vec3, color: number) {
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(from.x, from.y - 0.1, from.z), new THREE.Vector3(to.x, to.y, to.z)]);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 });
+    const line = new THREE.Line(geo, mat);
+    this.scene.add(line);
+    this.fx.push({ obj: line, life: 0.12, max: 0.12, update: (t) => { mat.opacity = t * 0.9; } });
+    const spark = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xfff1b5, transparent: true }));
+    spark.position.set(to.x, to.y, to.z);
+    this.scene.add(spark);
+    this.fx.push({ obj: spark, life: 0.2, max: 0.2, update: (t) => { (spark.material as THREE.MeshBasicMaterial).opacity = t; spark.scale.setScalar(1 + (1 - t) * 2); } });
+  }
+
+  private explosion(at: Vec3) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xff8a3d, transparent: true, opacity: 0.9 });
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat);
+    ball.position.set(at.x, at.y, at.z);
+    const light = new THREE.PointLight(0xff9a40, 30, 15);
+    ball.add(light);
+    this.scene.add(ball);
+    this.fx.push({ obj: ball, life: 0.6, max: 0.6, update: (t) => { ball.scale.setScalar(0.5 + (1 - t) * 4); mat.opacity = t; light.intensity = 30 * t; } });
+  }
+
+  // ------------------------------------------------------------- loop
+
+  private eyePos(): Vec3 {
+    return { x: this.move.pos.x, y: this.move.pos.y + eyeHeight(this.move), z: this.move.pos.z };
+  }
+
+  private tickLocal() {
+    const input = this.sampleInput();
+    const ctx = this.moveCtx(this.weapon);
+    const wasGrounded = this.move.grounded;
+    this.move = stepMovement(this.move, input, TICK_SECONDS, ctx);
+    const reloadingBefore = this.weapon.reload > 0;
+    const res = stepWeapon(this.weapon, input, TICK_SECONDS, this.move.sprinting, ctx.canMove && this.move.mantle < 0);
+    if (!reloadingBefore && this.weapon.reload > 0 && performance.now() - this.lastAmmoReload > 500) { this.sfx.reload(); this.lastAmmoReload = performance.now(); }
+    if (wasGrounded && !this.move.grounded && this.move.vel.y > 0) this.sfx.jump();
+    if (this.move.slide > 0 && !this.wasSliding) this.sfx.slide();
+    this.wasSliding = this.move.slide > 0;
+    this.wasGrounded = this.move.grounded;
+
+    if (res.shots > 0) {
+      const w = activeWeapon(this.weapon);
+      const eye = this.eyePos();
+      const moving = Math.hypot(this.move.vel.x, this.move.vel.z) > 1;
+      for (const idx of res.shotIndices) {
+        this.viewmodel.fire();
+        this.sfx.shot(w.cls);
+        const [dy, dp] = spreadOffset(w, this.weapon.ads, input.seq * 16 + idx, 0, moving);
+        const dir = lookDir(input.yaw + dy, input.pitch + dp);
+        const d = rayWorld(eye, dir, this.map.boxes, 250);
+        const muzzle = { x: eye.x + dir.x * 0.6 + Math.cos(this.yaw) * 0.15 * (1 - this.weapon.ads), y: eye.y - 0.1, z: eye.z + dir.z * 0.6 - Math.sin(this.yaw) * 0.15 * (1 - this.weapon.ads) };
+        this.tracer(muzzle, { x: eye.x + dir.x * d, y: eye.y + dir.y * d, z: eye.z + dir.z * d }, 0xfff3c4);
+        const [side, up] = recoilFor(w, idx);
+        this.pitch = Math.min(1.5, this.pitch + up * (1 - this.weapon.ads * 0.35));
+        this.yaw += side * (1 - this.weapon.ads * 0.35);
+      }
+    }
+    if (res.melee) { this.viewmodel.meleeSwing(); this.sfx.swing(); }
+    this.pending.push(input);
+    if (this.pending.length > 120) this.pending.shift();
+    this.conn.send({ t: "inputs", inputs: [input] });
+  }
+
+  private frame(now: number) {
+    if (!this.running) return;
+    const dt = Math.min((now - this.last) / 1000, 0.1);
+    this.last = now;
+    this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-4)) * 0.05;
+    this.acc += dt;
+    while (this.acc >= TICK_SECONDS) {
+      if (this.phase === "playing" || this.phase === "countdown") this.tickLocal();
+      this.acc -= TICK_SECONDS;
+    }
+    this.render(dt);
+    this.raf = requestAnimationFrame((t) => this.frame(t));
+  }
+
+  private render(dt: number) {
+    // Correction smoothing.
+    this.correction.multiplyScalar(Math.exp(-dt * 12));
+    const targetEye = eyeHeight(this.move);
+    this.eyeSmooth += (targetEye - this.eyeSmooth) * Math.min(1, dt * 14);
+    const speed = Math.hypot(this.move.vel.x, this.move.vel.z);
+    if (this.move.grounded && this.move.slide <= 0) this.bob += dt * speed * 1.6;
+    const bobY = this.move.grounded && this.move.slide <= 0 ? Math.abs(Math.sin(this.bob)) * 0.04 * Math.min(speed / 7, 1.3) * (1 - this.weapon.ads) : 0;
+    this.tilt += ((this.move.slide > 0 ? -0.06 : 0) - this.tilt) * Math.min(1, dt * 10);
+    this.camera.position.set(
+      this.move.pos.x + this.correction.x,
+      this.move.pos.y + this.eyeSmooth + this.correction.y + bobY,
+      this.move.pos.z + this.correction.z,
+    );
+    this.camera.rotation.set(this.pitch, this.yaw, this.tilt);
+    const w = activeWeapon(this.weapon);
+    const zoom = 1 + (w.zoom - 1) * this.weapon.ads;
+    const sprintFov = this.move.sprinting ? (this.move.tac > 0 ? 8 : 4) : this.move.slide > 0 ? 6 : 0;
+    const fov = (this.settings.fov + sprintFov) / zoom;
+    // settings.fov is horizontal; convert to vertical.
+    const vfov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI;
+    if (Math.abs(this.camera.fov - vfov) > 0.01) { this.camera.fov += (vfov - this.camera.fov) * Math.min(1, dt * 20); this.camera.updateProjectionMatrix(); }
+
+    this.renderRemotes();
+
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i]!;
+      f.life -= dt;
+      f.update?.(Math.max(0, f.life / f.max));
+      if (f.life <= 0) { this.scene.remove(f.obj); this.fx.splice(i, 1); }
+    }
+
+    const scoped = (w.cls === "sniper" || w.cls === "dmr") && this.weapon.ads > 0.95 && this.alive;
+    this.viewmodel.setWeapon(w.id);
+    this.viewmodel.update(dt, this.weapon.ads, this.bob, speed, this.weapon.reload > 0, this.move.sprinting, this.weapon.swap);
+    this.viewmodel.root.visible = this.alive && !scoped;
+
+    this.renderer.clear();
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.clearDepth();
+    this.renderer.render(this.vmScene, this.vmCamera);
+
+    // HUD
+    const me = this.latest.find((p) => p.id === this.myId);
+    const leader = [...this.latest].sort((a, b) => b.level - a.level)[0];
+    this.hud.vitals(this.alive ? this.hp : 0, this.weapon);
+    this.hud.scoreline(this.mode, me?.team ?? 0, this.teamScore, this.timeLeft, me, leader);
+    const moving = speed > 1;
+    const cone = (w.hipSpread + (w.adsSpread - w.hipSpread) * this.weapon.ads) * (moving && this.weapon.ads < 0.5 ? 1.4 : 1);
+    const px = (Math.tan(cone) / Math.tan((this.camera.fov * Math.PI) / 360)) * (innerHeight / 2);
+    this.hud.crosshair(px, this.weapon.ads > 0.6 || !this.alive || this.move.sprinting);
+    this.hud.scoped(scoped);
+    this.hud.scoreboard(this.showBoard || this.phase === "ended", this.mode, this.latest, this.names, this.myId);
+    if (!this.alive && this.phase === "playing" && this.respawnIn > 0) this.hud.message(`Respawning in ${Math.ceil(this.respawnIn)}`, 0.2);
+    this.hud.debugInfo(this.showDebug
+      ? `fps ${this.fps.toFixed(0)}  ping ${this.conn.rtt.toFixed(0)} ms  fake lag ${this.conn.fakeLagMs} ms\n` +
+        `server tick ${this.serverTickNow().toFixed(0)}  render tick ${this.renderTick().toFixed(1)}\n` +
+        `unacked inputs ${this.pending.length}  last correction ${(this.lastCorrection * 100).toFixed(1)} cm\n` +
+        `speed ${speed.toFixed(2)} m/s  ${this.move.grounded ? "ground" : "air"}${this.move.slide > 0 ? " slide" : ""}${this.move.tac > 0 ? " tac" : this.move.sprinting ? " sprint" : ""}${this.move.mantle >= 0 ? " mantle" : ""}`
+      : null);
+    this.hud.update(dt);
+  }
+
+  private renderRemotes() {
+    const rt = this.renderTick();
+    let a: Snap | undefined, b: Snap | undefined;
+    for (let i = this.snaps.length - 1; i >= 0; i--) {
+      const s = this.snaps[i]!;
+      if (s.tick <= rt) { a = s; b = this.snaps[i + 1]; break; }
+    }
+    a ??= this.snaps[0];
+    if (!a) return;
+    const t = b ? Math.max(0, Math.min(1, (rt - a.tick) / (b.tick - a.tick))) : 0;
+    const seen = new Set<string>();
+    for (const pa of a.players.values()) {
+      if (pa.id === this.myId) continue;
+      const pb = b?.players.get(pa.id) ?? pa;
+      seen.add(pa.id);
+      let av = this.avatars.get(pa.id);
+      if (!av) { av = new Avatar(this.colorFor(pa)); this.avatars.set(pa.id, av); this.scene.add(av.root); }
+      av.setColor(this.colorFor(pa));
+      av.root.visible = pa.alive && pb.alive;
+      const h = pb.crouch || pb.slide ? PLAYER.crouchHeight : PLAYER.height;
+      av.pose(
+        pa.pos.x + (pb.pos.x - pa.pos.x) * t,
+        pa.pos.y + (pb.pos.y - pa.pos.y) * t,
+        pa.pos.z + (pb.pos.z - pa.pos.z) * t,
+        angleLerp(pa.yaw, pb.yaw, t), pa.pitch + (pb.pitch - pa.pitch) * t, h, pb.slide,
+      );
+    }
+    for (const [id, av] of this.avatars) if (!seen.has(id)) { this.scene.remove(av.root); this.avatars.delete(id); }
+  }
+
+  dispose() {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+    for (const d of this.disposers) d();
+    if (this.locked) document.exitPointerLock();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+void playerHeight;

@@ -1,0 +1,18 @@
+export type ModeId = "tdm" | "gungame" | "teamgungame" | "slipstream";
+
+export interface ModeInfo {
+  id: ModeId;
+  name: string;
+  teams: boolean;
+  scoreLimit: number;
+  timeLimit: number; // seconds
+  blurb: string;
+}
+
+export const MODES: Record<ModeId, ModeInfo> = {
+  tdm: { id: "tdm", name: "Team Deathmatch", teams: true, scoreLimit: 40, timeLimit: 480, blurb: "Kill the other team. First to 40 kills." },
+  gungame: { id: "gungame", name: "Gun Game", teams: false, scoreLimit: 16, timeLimit: 600, blurb: "Every kill gives you the next gun. Finish with a knife kill. Getting knifed sets you back." },
+  teamgungame: { id: "teamgungame", name: "Team Gun Game", teams: true, scoreLimit: 16, timeLimit: 600, blurb: "Gun Game, but your team shares the ladder." },
+  slipstream: { id: "slipstream", name: "Slipstream", teams: true, scoreLimit: 60, timeLimit: 480, blurb: "TDM where kills while sliding, in the air or after a mantle count double. First to 60." },
+};
+export const MODE_IDS = Object.keys(MODES) as ModeId[];

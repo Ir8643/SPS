@@ -14,5 +14,11 @@
     "bindings": [{ "name": "MATCH", "class_name": "Match" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Match"] }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Public, browser-safe Supabase settings (project "SPS"). The service role
+  // key is a Worker secret set by CI, never stored here.
+  "vars": {
+    "SUPABASE_URL": "https://eofvhefimhbofmysyeuc.supabase.co",
+    "SUPABASE_ANON_KEY": "sb_publishable_JpzAbUmAHI7Y8uoLktRuFQ_I4bdn1dV"
+  }
 }
