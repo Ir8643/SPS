@@ -1,0 +1,43 @@
+import {
+  emptyInput, newMoveState, newWeaponState,
+  type MoveState, type PlayerInput, type WeaponId, type WeaponState,
+} from "@sps/shared";
+import type { BotBrain } from "./bots.ts";
+
+export interface Player {
+  id: string;
+  name: string;
+  team: number;
+  ready: boolean;
+  bot: BotBrain | null;
+  ws: WebSocket | null;
+  userId: string | null;
+  move: MoveState;
+  weapon: WeaponState;
+  loadout: [WeaponId, WeaponId];
+  inputs: PlayerInput[];
+  lastInput: PlayerInput;
+  ack: number;
+  hp: number;
+  alive: boolean;
+  respawnAt: number;
+  lastDamageAt: number;
+  protectedUntil: number;
+  kills: number;
+  deaths: number;
+  score: number;
+  level: number;
+  ping: number;
+  joinedAt: number;
+}
+
+export function newPlayer(id: string, name: string, team: number, ws: WebSocket | null, bot: BotBrain | null, now: number): Player {
+  const loadout: [WeaponId, WeaponId] = ["vanta", "hammer"];
+  return {
+    id, name, team, ready: !!bot, bot, ws, userId: null,
+    move: newMoveState({ x: 0, y: 0, z: 0 }), weapon: newWeaponState(loadout), loadout,
+    inputs: [], lastInput: emptyInput(0), ack: 0,
+    hp: 100, alive: false, respawnAt: 0, lastDamageAt: 0, protectedUntil: 0,
+    kills: 0, deaths: 0, score: 0, level: 0, ping: 0, joinedAt: now,
+  };
+}

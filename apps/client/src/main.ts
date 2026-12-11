@@ -1,136 +1,332 @@
-import * as THREE from "three";
+import "./style.css";
 import {
-  TICK_SECONDS,
-  stepMovement,
-  type ClientMessage,
-  type MoveInput,
-  type MoveState,
-  type ServerMessage,
+  MAPS, MAP_IDS, MODES, MODE_IDS, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
+  type LobbyState, type MatchResult, type ServerMessage, type WeaponId,
 } from "@sps/shared";
+import { Sfx } from "./audio.ts";
+import { accessToken, ensureProfile, initAuth, leaderboard, refreshSession, sendMagicLink, signOut, type Account } from "./auth.ts";
+import { Game } from "./game.ts";
+import { Hud } from "./hud.ts";
+import { Connection } from "./net.ts";
+import { loadSettings, saveSettings, type Settings } from "./settings.ts";
 
-const EYE_HEIGHT = 1.7;
-const hud = document.getElementById("hud")!;
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-// --- Scene: gray-box placeholder ---
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
-document.body.appendChild(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9fb4c7);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.5));
-const camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, 0.05, 500);
-camera.rotation.order = "YXZ";
-
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x777777 }));
-floor.rotation.x = -Math.PI / 2;
-scene.add(floor);
-const grid = new THREE.GridHelper(60, 60, 0x555555, 0x666666);
-scene.add(grid);
-for (const [x, z, w, h, d] of [[8, 0, 4, 1.2, 4], [-10, 6, 2, 2, 8], [0, -12, 10, 1, 2]] as const) {
-  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: 0x8a8a8a }));
-  box.position.set(x, h / 2, z);
-  scene.add(box);
-}
-
-// --- Input ---
-const keys = new Set<string>();
-let yaw = 0;
-let pitch = 0;
-addEventListener("keydown", (e) => keys.add(e.code));
-addEventListener("keyup", (e) => keys.delete(e.code));
-renderer.domElement.addEventListener("click", () => renderer.domElement.requestPointerLock());
-addEventListener("mousemove", (e) => {
-  if (document.pointerLockElement !== renderer.domElement) return;
-  yaw -= e.movementX * 0.0022;
-  pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0022));
-});
-
-function readInput(): MoveInput {
-  const f = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
-  const r = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
-  // Rotate local (right, forward) into world XZ. Camera looks down -Z at yaw 0.
-  const sin = Math.sin(yaw);
-  const cos = Math.cos(yaw);
-  return {
-    wishX: r * cos - f * sin,
-    wishZ: -r * sin - f * cos,
-    sprint: keys.has("ShiftLeft"),
-    crouch: keys.has("KeyC"),
-    jump: keys.has("Space"),
-  };
-}
-
-// --- Network: connect to a match room (Durable Object) ---
-const matchId = new URLSearchParams(location.search).get("match") ?? "lobby";
-const proto = location.protocol === "https:" ? "wss" : "ws";
-let ws: WebSocket | null = null;
+let settings: Settings = loadSettings();
+const sfx = new Sfx();
+sfx.volume = settings.volume;
+const hud = new Hud();
+let conn: Connection | null = null;
+let game: Game | null = null;
 let myId = "";
-let seq = 0;
-const others = new Map<string, THREE.Mesh>();
-let ping = 0;
+let lobby: LobbyState | null = null;
+let ready = false;
+let account: Account | null = null;
+let settingsReturn: "menu" | "pause" | "lobby" = "menu";
+let pendingBots = 0;
 
-function connect() {
-  ws = new WebSocket(`${proto}://${location.host}/match/${encodeURIComponent(matchId)}`);
-  ws.onopen = () => send({ t: "hello", name: "player" });
-  ws.onmessage = (ev) => onServer(JSON.parse(String(ev.data)) as ServerMessage);
-  ws.onclose = () => setTimeout(connect, 2000);
+type ScreenId = "menu" | "lobby" | "pause" | "settings" | "controls" | "end" | null;
+function show(screen: ScreenId) {
+  for (const id of ["menu", "lobby", "pause", "settings", "controls", "end"]) $(id).hidden = id !== screen;
+  document.body.classList.toggle("unlocked", screen === null && !!game && !game.locked);
 }
-function send(m: ClientMessage) {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
+
+// ------------------------------------------------------------ home
+
+const nameInput = $<HTMLInputElement>("name");
+nameInput.value = settings.name;
+const params = new URLSearchParams(location.search);
+const urlCode = params.get("match");
+if (urlCode) $<HTMLInputElement>("code").value = urlCode;
+
+function randomCode() {
+  const words = ["amber", "brisk", "cobalt", "delta", "ember", "frost", "grit", "halo", "iron", "jolt", "krait", "lumen", "mako", "nova", "onyx", "pike"];
+  return `${words[Math.floor(Math.random() * words.length)]}-${Math.floor(100 + Math.random() * 900)}`;
 }
+
+function playerName() {
+  const n = nameInput.value.trim() || `Player${Math.floor(Math.random() * 900 + 100)}`;
+  settings.name = n;
+  saveSettings(settings);
+  return n;
+}
+
+$("quick").onclick = () => { pendingBots = 5; void joinMatch(randomCode(), true); };
+$("create").onclick = () => void joinMatch(randomCode(), false);
+$("join").onclick = () => {
+  const code = $<HTMLInputElement>("code").value.trim().toLowerCase();
+  if (!/^[a-z0-9-]{1,32}$/.test(code)) { $("menu-error").textContent = "Codes use letters, numbers and dashes."; return; }
+  void joinMatch(code, false);
+};
+$("open-settings").onclick = () => openSettings("menu");
+$("open-controls").onclick = () => show("controls");
+$("controls-done").onclick = () => show("menu");
+
+async function joinMatch(code: string, quick: boolean) {
+  $("menu-error").textContent = "";
+  sfx.click();
+  const name = playerName();
+  if (account?.userId) await ensureProfile(name);
+  conn?.close();
+  conn = new Connection(code);
+  try {
+    await conn.whenOpen();
+  } catch (e) {
+    $("menu-error").textContent = (e as Error).message;
+    return;
+  }
+  conn.onMessage(onServer);
+  conn.onClose((reason) => {
+    if (!conn) return;
+    leaveMatch();
+    $("menu-error").textContent = reason === "full" ? "That match is full." : "Disconnected from the match.";
+  });
+  conn.send({ t: "hello", name, token: await accessToken() });
+  conn.send({ t: "loadout", primary: settings.primary as WeaponId, secondary: settings.secondary as WeaponId });
+  history.replaceState(null, "", `?match=${encodeURIComponent(code)}`);
+  void quick;
+}
+
+function leaveMatch() {
+  const c = conn;
+  conn = null;
+  c?.close();
+  game?.dispose();
+  game = null;
+  lobby = null;
+  ready = false;
+  hud.show(false);
+  history.replaceState(null, "", location.pathname);
+  show("menu");
+  void refreshLeaderboard();
+}
+
+// ------------------------------------------------------------ server messages
+
 function onServer(m: ServerMessage) {
-  if (m.t === "welcome") myId = m.id;
-  if (m.t === "full") hud.textContent = "Match is full (6 players).";
-  if (m.t === "snapshot") {
-    ping = seq - m.ack;
-    const seen = new Set<string>();
-    for (const p of m.players) {
-      if (p.id === myId) continue;
-      seen.add(p.id);
-      let mesh = others.get(p.id);
-      if (!mesh) {
-        mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 1.0), new THREE.MeshStandardMaterial({ color: 0xd9534f }));
-        scene.add(mesh);
-        others.set(p.id, mesh);
+  switch (m.t) {
+    case "welcome":
+      myId = m.id;
+      updateLobby(m.lobby);
+      show("lobby");
+      if (pendingBots > 0) {
+        for (let i = 0; i < pendingBots; i++) conn?.send({ t: "addBot" });
+        pendingBots = 0;
+        setTimeout(() => conn?.send({ t: "start" }), 300);
       }
-      mesh.position.set(p.pos.x, p.pos.y + 0.9, p.pos.z);
-    }
-    for (const [id, mesh] of others) {
-      if (!seen.has(id)) {
-        scene.remove(mesh);
-        others.delete(id);
-      }
-    }
+      break;
+    case "lobby":
+      updateLobby(m.lobby);
+      break;
+    case "start":
+      startGame(m.mode, m.map);
+      break;
+    case "end":
+      showEnd(m.result);
+      break;
+    case "error":
+      $("menu-error").textContent = m.message;
+      break;
+    default:
+      break;
   }
 }
-connect();
 
-// --- Fixed-step loop with local prediction ---
-let me: MoveState = { pos: { x: 0, y: 0, z: 8 }, vel: { x: 0, y: 0, z: 0 }, grounded: true };
-let acc = 0;
-let last = performance.now();
-function frame(now: number) {
-  acc += Math.min((now - last) / 1000, 0.25);
-  last = now;
-  while (acc >= TICK_SECONDS) {
-    const input = readInput();
-    me = stepMovement(me, input, TICK_SECONDS);
-    send({ t: "input", seq: ++seq, input, yaw, pitch });
-    acc -= TICK_SECONDS;
-  }
-  camera.position.set(me.pos.x, me.pos.y + EYE_HEIGHT, me.pos.z);
-  camera.rotation.set(pitch, yaw, 0);
-  const speed = Math.hypot(me.vel.x, me.vel.z).toFixed(1);
-  if (myId) hud.textContent = `match ${matchId} | ${others.size + 1} players | ${speed} m/s | ${ping} ticks behind`;
-  renderer.render(scene, camera);
-  requestAnimationFrame(frame);
+function startGame(mode: LobbyState["mode"], map: LobbyState["map"]) {
+  if (!conn) return;
+  game?.dispose();
+  game = new Game(conn, myId, mode, map, settings, sfx, hud, () => { if (game && lobby?.phase !== "ended") show("pause"); });
+  game.setFakeLag(Number($<HTMLInputElement>("lag").value));
+  if (lobby) for (const p of lobby.players) game.names.set(p.id, p.name);
+  game.phase = "countdown";
+  hud.show(true);
+  show(null);
+  game.lock();
+  hud.message(`<b>${esc(MODES[mode].name)}</b> on ${esc(MAPS[map].name)}<br><span style="font-size:14px">${esc(MODES[mode].blurb)}</span>`, 3.5);
 }
-requestAnimationFrame(frame);
 
-addEventListener("resize", () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
+let lastCountdown = -1;
+function updateLobby(l: LobbyState) {
+  const prev = lobby;
+  lobby = l;
+  if (game) {
+    game.phase = l.phase;
+    for (const p of l.players) game.names.set(p.id, p.name);
+    if (l.phase === "countdown") {
+      const c = Math.ceil(l.timer);
+      if (c !== lastCountdown && c > 0) { hud.message(`<span style="font-size:48px;font-weight:900">${c}</span>`, 0.9); sfx.countdown(false); }
+      lastCountdown = c;
+    }
+    if (l.phase === "playing" && prev?.phase === "countdown") { hud.message('<span style="font-size:40px;font-weight:900">GO</span>', 0.8); sfx.countdown(true); }
+    if (l.phase === "lobby") {
+      game.dispose();
+      game = null;
+      hud.show(false);
+      show("lobby");
+    }
+  }
+  const me = l.players.find((p) => p.id === myId);
+  const host = !!me?.host;
+  $("lobby-code").textContent = l.code;
+  $("lobby-title").textContent = l.phase === "lobby" ? "Lobby" : `Match in progress`;
+  for (const el of document.querySelectorAll<HTMLElement>(".host-only")) el.hidden = !host;
+  const modeSel = $<HTMLSelectElement>("mode"), mapSel = $<HTMLSelectElement>("map");
+  modeSel.disabled = mapSel.disabled = !host;
+  modeSel.value = l.mode;
+  mapSel.value = l.map;
+  $("mode-blurb").textContent = MODES[l.mode].blurb;
+  const teams = MODES[l.mode].teams;
+  (document.querySelector(".team.ffa") as HTMLElement).hidden = teams;
+  (document.querySelector(".team.team0") as HTMLElement).hidden = !teams;
+  (document.querySelector(".team.team1") as HTMLElement).hidden = !teams;
+  $("switch-team").hidden = !teams;
+  const li = (p: LobbyState["players"][number]) =>
+    `<li class="${p.id === myId ? "me" : ""}"><span>${esc(p.name)}${p.host ? ' <span class="tag">HOST</span>' : ""}</span><span class="tag">${p.bot ? "BOT" : p.ready ? "READY" : ""}</span></li>`;
+  $("team0").innerHTML = l.players.filter((p) => p.team === 0).map(li).join("");
+  $("team1").innerHTML = l.players.filter((p) => p.team === 1).map(li).join("");
+  $("ffa").innerHTML = l.players.map(li).join("");
+  const humans = l.players.filter((p) => !p.bot);
+  const notReady = humans.filter((p) => !p.ready && !p.host).length;
+  $("lobby-status").textContent = `${l.players.length} / 6 players. ${host ? (notReady ? `${notReady} not ready yet; you can still start.` : "Everyone is ready.") : "Waiting for the host to start."}`;
+  $<HTMLButtonElement>("add-bot").disabled = $<HTMLButtonElement>("fill-bots").disabled = l.players.length >= 6;
+  const gunGame = l.mode === "gungame" || l.mode === "teamgungame";
+  $("loadout-note").textContent = gunGame ? "Gun Game picks your guns for you; this loadout is used in other modes." : "";
+}
+
+$<HTMLSelectElement>("mode").innerHTML = MODE_IDS.map((id) => `<option value="${id}">${MODES[id].name}</option>`).join("");
+$<HTMLSelectElement>("map").innerHTML = MAP_IDS.map((id) => `<option value="${id}">${MAPS[id].name}</option>`).join("");
+$<HTMLSelectElement>("mode").onchange = (e) => conn?.send({ t: "config", mode: (e.target as HTMLSelectElement).value as LobbyState["mode"] });
+$<HTMLSelectElement>("map").onchange = (e) => conn?.send({ t: "config", map: (e.target as HTMLSelectElement).value as LobbyState["map"] });
+$("switch-team").onclick = () => { const me = lobby?.players.find((p) => p.id === myId); if (me) conn?.send({ t: "team", team: 1 - me.team }); };
+$("add-bot").onclick = () => conn?.send({ t: "addBot" });
+$("remove-bot").onclick = () => conn?.send({ t: "removeBot" });
+$("fill-bots").onclick = () => { for (let i = lobby?.players.length ?? 6; i < 6; i++) conn?.send({ t: "addBot" }); };
+$("ready").onclick = () => { ready = !ready; $("ready").textContent = ready ? "Not ready" : "Ready"; conn?.send({ t: "ready", ready }); };
+$("start").onclick = () => conn?.send({ t: "start" });
+$("leave").onclick = () => leaveMatch();
+$("copy-link").onclick = async () => {
+  const url = `${location.origin}/?match=${encodeURIComponent(lobby?.code ?? "")}`;
+  try { await navigator.clipboard.writeText(url); $("copy-link").textContent = "Copied!"; } catch { $("copy-link").textContent = url; }
+  setTimeout(() => ($("copy-link").textContent = "Copy invite link"), 2000);
+};
+
+// ------------------------------------------------------------ loadout cards
+
+function maxOf(ids: WeaponId[], f: (id: WeaponId) => number) { return Math.max(...ids.map(f)); }
+function card(id: WeaponId, selected: boolean, ids: WeaponId[]) {
+  const w = weapon(id);
+  const ttk = closeTtk(w);
+  const dmg = w.damage[0] * (w.pellets ?? 1);
+  const bars: Array<[string, number]> = [
+    ["DMG", dmg / maxOf(ids, (i) => weapon(i).damage[0] * (weapon(i).pellets ?? 1))],
+    ["RATE", w.rpm / maxOf(ids, (i) => weapon(i).rpm)],
+    ["RANGE", w.range[1] / maxOf(ids, (i) => Math.min(weapon(i).range[1], 70))],
+    ["HANDLE", 1 - (w.adsMs - 100) / 400],
+  ];
+  return `<div class="card ${selected ? "sel" : ""}" data-id="${id}"><b>${esc(w.name)}</b>${esc(w.type)}<div class="bars">${bars.map(([k, v]) => `<span>${k}</span><div class="bar"><i style="width:${Math.max(5, Math.min(100, v * 100))}%"></i></div>`).join("")}</div><div style="margin-top:4px">TTK ${Math.round(ttk)} ms &middot; ${w.mag} rds</div></div>`;
+}
+function renderLoadout() {
+  $("primaries").innerHTML = PRIMARY_IDS.map((id) => card(id, settings.primary === id, PRIMARY_IDS)).join("");
+  $("secondaries").innerHTML = SECONDARY_IDS.map((id) => card(id, settings.secondary === id, SECONDARY_IDS)).join("");
+  for (const el of document.querySelectorAll<HTMLElement>(".card")) {
+    el.onclick = () => {
+      const id = el.dataset.id as WeaponId;
+      if (WEAPONS[id].slot === "primary") settings.primary = id; else settings.secondary = id;
+      saveSettings(settings);
+      sfx.click();
+      renderLoadout();
+      conn?.send({ t: "loadout", primary: settings.primary as WeaponId, secondary: settings.secondary as WeaponId });
+    };
+  }
+}
+renderLoadout();
+
+// ------------------------------------------------------------ end screen
+
+function showEnd(r: MatchResult) {
+  if (!lobby) return;
+  const me = r.players.find((p) => p.id === myId);
+  const teams = MODES[lobby.mode].teams;
+  let title: string;
+  if (teams) title = r.winnerTeam === null ? "Draw" : r.winnerTeam === me?.team ? "Victory" : "Defeat";
+  else title = r.winnerId === myId ? "Victory" : `${esc(r.players.find((p) => p.id === r.winnerId)?.name ?? "Someone")} wins`;
+  $("end-title").innerHTML = title;
+  const rows = [...r.players].sort((a, b) => b.score - a.score || b.kills - a.kills)
+    .map((p) => `<tr class="${p.id === myId ? "me" : ""}"><td>${esc(p.name)}</td><td>${teams ? (p.team === 0 ? "Blue" : "Red") : ""}</td><td>${p.score}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`).join("");
+  $("end-board").innerHTML = `<table><tr><th>Player</th><th>${teams ? "Team" : ""}</th><th>Score</th><th>K</th><th>D</th></tr>${rows}</table>`;
+  if (document.pointerLockElement) document.exitPointerLock();
+  show("end");
+}
+
+// ------------------------------------------------------------ pause and settings
+
+$("resume").onclick = () => { show(null); game?.lock(); };
+$("pause-leave").onclick = () => leaveMatch();
+$("pause-settings").onclick = () => openSettings("pause");
+
+function openSettings(from: typeof settingsReturn) {
+  settingsReturn = from;
+  const s = settings;
+  const bind = (id: string, value: number, fmt: (v: number) => string, set: (v: number) => void) => {
+    const input = $<HTMLInputElement>(id);
+    input.value = String(value);
+    const label = $(`${id}-val`);
+    label.textContent = fmt(value);
+    input.oninput = () => { const v = Number(input.value); label.textContent = fmt(v); set(v); };
+  };
+  bind("sens", s.sensitivity, (v) => v.toFixed(2), (v) => (s.sensitivity = v));
+  bind("fov", s.fov, (v) => `${v}°`, (v) => (s.fov = v));
+  bind("vol", s.volume, (v) => `${Math.round(v * 100)}%`, (v) => { s.volume = v; sfx.volume = v; });
+  bind("lag", Number($<HTMLInputElement>("lag").value), (v) => `${v} ms`, (v) => game?.setFakeLag(v));
+  show("settings");
+}
+$("settings-done").onclick = () => {
+  saveSettings(settings);
+  game?.applySettings(settings);
+  if (settingsReturn === "pause") show("pause");
+  else show(settingsReturn);
+};
+
+addEventListener("keydown", (e) => {
+  if (e.code === "Escape" && !$("settings").hidden && settingsReturn === "pause") { show("pause"); }
 });
+document.addEventListener("pointerlockchange", () => document.body.classList.toggle("unlocked", !!game && !game.locked && $("pause").hidden === false));
+
+// ------------------------------------------------------------ accounts
+
+async function refreshAccount() {
+  if (!account) return;
+  $("signin").hidden = false;
+  if (account.userId) {
+    $("signin").textContent = "Sign out";
+    $("account").innerHTML = `Signed in as <b>${esc(account.username ?? account.email ?? "")}</b> &middot; level ${account.level}`;
+    if (account.username && !nameInput.value) nameInput.value = account.username;
+  } else {
+    $("signin").textContent = "Sign in";
+    $("account").textContent = "Playing as a guest. Sign in to save stats and XP.";
+  }
+}
+async function refreshLeaderboard() {
+  const rows = await leaderboard();
+  $("leaderboard").innerHTML = rows.length
+    ? `<h3>Leaderboard</h3><table><tr><th>Player</th><th>Lvl</th><th>Kills</th><th>K/D</th></tr>${rows.map((r) => `<tr><td>${esc(r.username)}</td><td>${r.level}</td><td>${r.kills}</td><td>${(r.kills / Math.max(1, r.deaths)).toFixed(2)}</td></tr>`).join("")}</table>`
+    : "";
+}
+$("signin").onclick = async () => {
+  if (account?.userId) { await signOut(); await refreshAccount(); return; }
+  const email = prompt("Email for a sign-in link:");
+  if (!email) return;
+  const err = await sendMagicLink(email);
+  $("menu-error").textContent = err ?? "Check your email for a sign-in link.";
+};
+
+void (async () => {
+  account = await initAuth();
+  await refreshAccount();
+  await refreshLeaderboard();
+  account?.client.auth.onAuthStateChange(() => { setTimeout(() => void refreshSession().then(refreshAccount), 0); });
+})();
+
+show("menu");
+if (urlCode && settings.name) nameInput.focus();

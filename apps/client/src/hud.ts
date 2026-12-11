@@ -1,0 +1,122 @@
+import { MODES, weapon, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
+
+const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export class Hud {
+  root = $<HTMLDivElement>("#hud");
+  private hp = $<HTMLDivElement>("#hp-fill");
+  private hpText = $<HTMLDivElement>("#hp-text");
+  private ammo = $<HTMLDivElement>("#ammo");
+  private wname = $<HTMLDivElement>("#weapon-name");
+  private score = $<HTMLDivElement>("#score");
+  private feed = $<HTMLDivElement>("#killfeed");
+  private center = $<HTMLDivElement>("#center-msg");
+  private hit = $<HTMLDivElement>("#hitmarker");
+  private cross = $<HTMLDivElement>("#crosshair");
+  private dmg = $<HTMLDivElement>("#damage");
+  private board = $<HTMLDivElement>("#scoreboard");
+  private debug = $<HTMLDivElement>("#debug");
+  private scope = $<HTMLDivElement>("#scope");
+  private popups = $<HTMLDivElement>("#popups");
+  private hitT = 0;
+  private dmgT = 0;
+  private centerT = 0;
+
+  show(v: boolean) { this.root.style.display = v ? "block" : "none"; }
+
+  vitals(hp: number, ws: WeaponState | null) {
+    this.hp.style.width = `${Math.max(0, hp)}%`;
+    this.hp.style.background = hp > 60 ? "#e5e7eb" : hp > 30 ? "#fbbf24" : "#ef4444";
+    this.hpText.textContent = String(Math.max(0, Math.ceil(hp)));
+    if (!ws) return;
+    const w = weapon(ws.loadout[ws.slot] ?? ws.loadout[0]);
+    this.wname.textContent = w.name;
+    if (w.mode === "melee") this.ammo.innerHTML = "&mdash;";
+    else {
+      const a = ws.ammo[ws.slot] ?? 0;
+      const low = a <= Math.ceil(w.mag * 0.25);
+      this.ammo.innerHTML = `<span class="${low ? "low" : ""}">${a}</span><small> / ${ws.reserve[ws.slot] ?? 0}</small>${ws.reload > 0 ? '<div class="reloading">RELOADING</div>' : a === 0 && (ws.reserve[ws.slot] ?? 0) === 0 ? '<div class="reloading">NO AMMO</div>' : ""}`;
+    }
+  }
+
+  scoreline(mode: ModeId, myTeam: number, teamScore: [number, number], timeLeft: number, me: NetPlayer | undefined, leader: NetPlayer | undefined) {
+    const info = MODES[mode];
+    const m = Math.floor(timeLeft / 60), s = Math.floor(timeLeft % 60).toString().padStart(2, "0");
+    if (info.teams) {
+      const ours = teamScore[myTeam as 0 | 1], theirs = teamScore[(1 - myTeam) as 0 | 1];
+      this.score.innerHTML = `<div class="mode">${esc(info.name)} &middot; ${m}:${s}</div><div class="teams"><span class="us">${ours}</span><span class="vs">${info.scoreLimit}</span><span class="them">${theirs}</span></div>`;
+    } else {
+      this.score.innerHTML = `<div class="mode">${esc(info.name)} &middot; ${m}:${s}</div><div class="teams"><span class="us">${me?.level ?? 0}</span><span class="vs">${info.scoreLimit}</span><span class="them" title="leader">${leader?.level ?? 0}</span></div>`;
+    }
+  }
+
+  crosshair(spreadPx: number, hidden: boolean) {
+    this.cross.style.setProperty("--gap", `${Math.max(3, spreadPx)}px`);
+    this.cross.style.opacity = hidden ? "0" : "1";
+  }
+
+  scoped(on: boolean) { this.scope.style.display = on ? "block" : "none"; }
+
+  hitmarker(kill: boolean, head: boolean) {
+    this.hitT = 0.25;
+    this.hit.className = kill ? "kill" : head ? "head" : "";
+    this.hit.style.opacity = "1";
+  }
+
+  damage(fromAngle: number | null) {
+    this.dmgT = 0.6;
+    this.dmg.style.opacity = "1";
+    if (fromAngle !== null) this.dmg.style.setProperty("--angle", `${fromAngle}rad`);
+  }
+
+  popup(text: string) {
+    const el = document.createElement("div");
+    el.className = "popup";
+    el.textContent = text;
+    this.popups.appendChild(el);
+    setTimeout(() => el.remove(), 1200);
+  }
+
+  killfeed(html: string) {
+    const el = document.createElement("div");
+    el.innerHTML = html;
+    this.feed.prepend(el);
+    while (this.feed.children.length > 5) this.feed.lastChild?.remove();
+    setTimeout(() => el.remove(), 6000);
+  }
+
+  message(text: string, seconds = 2) {
+    this.center.innerHTML = text;
+    this.center.style.opacity = "1";
+    this.centerT = seconds;
+  }
+
+  scoreboard(show: boolean, mode: ModeId, players: NetPlayer[], names: Map<string, string>, myId: string) {
+    this.board.style.display = show ? "block" : "none";
+    if (!show) return;
+    const teams = MODES[mode].teams;
+    const row = (p: NetPlayer) =>
+      `<tr class="${p.id === myId ? "me" : ""} ${p.alive ? "" : "dead"}"><td>${esc(names.get(p.id) ?? p.id)}</td><td>${teams ? p.score : p.level}</td><td>${p.kills}</td><td>${p.deaths}</td><td>${p.ping || "BOT"}</td></tr>`;
+    const head = `<tr><th>Player</th><th>${teams ? "Score" : "Level"}</th><th>K</th><th>D</th><th>Ping</th></tr>`;
+    const sorted = [...players].sort((a, b) => (teams ? b.score - a.score : b.level - a.level) || b.kills - a.kills);
+    if (teams) {
+      const t = (n: number) => `<h3 class="team${n}">${n === 0 ? "Blue" : "Red"}</h3><table>${head}${sorted.filter((p) => p.team === n).map(row).join("")}</table>`;
+      this.board.innerHTML = t(0) + t(1);
+    } else {
+      this.board.innerHTML = `<table>${head}${sorted.map(row).join("")}</table>`;
+    }
+  }
+
+  debugInfo(text: string | null) {
+    this.debug.style.display = text === null ? "none" : "block";
+    if (text !== null) this.debug.querySelector("pre")!.textContent = text;
+  }
+
+  update(dt: number) {
+    if ((this.hitT -= dt) <= 0) this.hit.style.opacity = "0";
+    if ((this.dmgT -= dt) <= 0) this.dmg.style.opacity = "0";
+    else this.dmg.style.opacity = String(Math.min(1, this.dmgT / 0.3));
+    if ((this.centerT -= dt) <= 0) this.center.style.opacity = "0";
+  }
+}

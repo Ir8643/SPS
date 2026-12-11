@@ -48,10 +48,28 @@ Deploy jobs skip with a warning until these are set in **Settings → Secrets an
 | `SUPABASE_ACCESS_TOKEN` | secret | supabase.com → Account → Access Tokens |
 | `SUPABASE_PROJECT_ID` | secret | Supabase project → Settings → General → Project ID |
 | `SUPABASE_DB_PASSWORD` | secret | The database password set when the project was created |
+| `SUPABASE_SERVICE_ROLE_KEY` | secret | Supabase project → Settings → API → service_role key (server only, lets the game save match results) |
 | `SUPABASE_URL` | variable | Supabase project → Settings → API |
 | `SUPABASE_ANON_KEY` | variable | Supabase project → Settings → API (publishable/anon key, safe for the browser) |
 
 Deploy jobs use a GitHub environment named `production`; add required reviewers there if you want a manual approval before each deploy.
+
+## Playing
+
+Open the site, pick a name, and hit **Quick play vs bots** for an instant 3v3, or **Create private match** and share the invite link. The host picks the mode (Team Deathmatch, Gun Game, Team Gun Game, Slipstream) and map (Yard, Terminal, Ridge), and can fill empty slots with bots.
+
+| Action | Key |
+| --- | --- |
+| Move | W A S D |
+| Sprint / tactical sprint | Shift / double-tap Shift |
+| Jump, mantle, wall-bounce | Space (into a ledge or wall) |
+| Crouch / slide | C (slide while sprinting) |
+| Fire / aim | Left / right mouse |
+| Reload / melee | R / V or F |
+| Swap weapon | 1, 2, Q or mouse wheel |
+| Scoreboard / net debug | Tab / F3 |
+
+Settings has a fake-lag slider for testing how the netcode feels at high ping.
 
 ## Why Durable Objects and not Supabase Realtime for gameplay
 

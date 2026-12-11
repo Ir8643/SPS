@@ -1,0 +1,23 @@
+export interface Settings {
+  name: string;
+  sensitivity: number;
+  fov: number;
+  volume: number;
+  primary: string;
+  secondary: string;
+}
+
+const KEY = "sps.settings";
+const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer" };
+
+export function loadSettings(): Settings {
+  try {
+    return { ...defaults, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>) };
+  } catch {
+    return { ...defaults };
+  }
+}
+
+export function saveSettings(s: Settings) {
+  localStorage.setItem(KEY, JSON.stringify(s));
+}

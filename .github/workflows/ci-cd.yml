@@ -69,6 +69,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -94,4 +95,15 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
       - name: Deploy Worker and client assets
         if: steps.gate.outputs.ready == 'true'
-        run: pnpm --filter @sps/server exec wrangler deploy
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          args=()
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            args+=(--var "SUPABASE_URL:$SUPABASE_URL" --var "SUPABASE_ANON_KEY:$SUPABASE_ANON_KEY")
+          fi
+          pnpm --filter @sps/server exec wrangler deploy "${args[@]}"
+      - name: Set Worker secret for saving match results
+        if: steps.gate.outputs.ready == 'true' && env.SUPABASE_SERVICE_ROLE_KEY != ''
+        run: printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | pnpm --filter @sps/server exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY
