@@ -57,8 +57,8 @@ jobs:
       - name: Push migrations
         if: steps.gate.outputs.ready == 'true'
         run: |
-          npx -y "supabase@${SUPABASE_CLI_VERSION}" link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
-          npx -y "supabase@${SUPABASE_CLI_VERSION}" db push --password "$SUPABASE_DB_PASSWORD"
+          npx -y "supabase@${SUPABASE_CLI_VERSION}" link --project-ref "$SUPABASE_PROJECT_ID"
+          npx -y "supabase@${SUPABASE_CLI_VERSION}" db push --remote --password "$SUPABASE_DB_PASSWORD"
 
   deploy-app:
     name: Deploy game (Cloudflare)
