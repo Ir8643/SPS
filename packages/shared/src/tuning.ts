@@ -45,7 +45,7 @@ export const PLAYER = {
   regenPerSecond: 40,
   respawnTime: 3,
   /** Seconds of invulnerability after spawning, broken by firing. */
-  spawnProtection: 1.5,
+  spawnProtection: 2.5,
 } as const;
 
 export const MAX_PLAYERS = 6;
