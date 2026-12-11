@@ -1,4 +1,5 @@
 import { hash01 } from "./math.ts";
+import { PLAYER } from "./tuning.ts";
 
 export type WeaponClass = "ar" | "smg" | "lmg" | "dmr" | "sniper" | "shotgun" | "pistol" | "launcher" | "melee";
 export type FireMode = "auto" | "semi" | "burst" | "bolt" | "pump" | "melee";
@@ -60,7 +61,7 @@ export const WEAPONS = {
     damage: [22, 14], range: [8, 20], rpm: 1100, mode: "auto", hipSpread: deg(2.0), adsSpread: deg(0.7), adsMs: 160, reloadMs: 1800,
     mag: 30, reserve: 120, moveMult: 1.05, headMult: 1.4, kick: deg(0.35), kickH: deg(0.35), zoom: 1.2 },
   ratchet: { id: "ratchet", name: "Ratchet PDW", cls: "smg", slot: "primary", type: "Bullpup PDW", role: "Holds a room",
-    damage: [20, 15], range: [12, 26], rpm: 950, mode: "auto", hipSpread: deg(2.4), adsSpread: deg(0.6), adsMs: 190, reloadMs: 2600,
+    damage: [22, 16], range: [12, 26], rpm: 950, mode: "auto", hipSpread: deg(2.4), adsSpread: deg(0.6), adsMs: 190, reloadMs: 2600,
     mag: 50, reserve: 150, moveMult: 1.03, headMult: 1.4, kick: deg(0.3), kickH: deg(0.25), zoom: 1.2 },
   bulwark: { id: "bulwark", name: "Bulwark 60", cls: "lmg", slot: "primary", type: "Belt-fed machine gun", role: "Lane lockdown",
     damage: [30, 26], range: [25, 45], rpm: 650, mode: "auto", hipSpread: deg(4.5), adsSpread: deg(0.45), adsMs: 400, reloadMs: 5200,
@@ -75,7 +76,7 @@ export const WEAPONS = {
     damage: [95, 95], range: [100, 200], rpm: 55, mode: "bolt", hipSpread: deg(5), adsSpread: deg(0.0), adsMs: 320, reloadMs: 2800,
     mag: 5, reserve: 25, moveMult: 0.93, headMult: 2, kick: deg(3), kickH: deg(0.5), zoom: 3.5 },
   longbow: { id: "longbow", name: "Longbow 50", cls: "sniper", slot: "primary", type: "Heavy .50 bolt-action", role: "Classic one-shot",
-    damage: [120, 110], range: [100, 200], rpm: 45, mode: "bolt", hipSpread: deg(6), adsSpread: deg(0.0), adsMs: 420, reloadMs: 3400,
+    damage: [155, 150], range: [100, 200], rpm: 45, mode: "bolt", hipSpread: deg(6), adsSpread: deg(0.0), adsMs: 420, reloadMs: 3400,
     mag: 5, reserve: 20, moveMult: 0.9, headMult: 2, kick: deg(4), kickH: deg(0.6), zoom: 5 },
   breaker: { id: "breaker", name: "Breaker 12", cls: "shotgun", slot: "primary", type: "Pump-action shotgun", role: "Doorway king",
     damage: [18, 6], range: [6, 14], rpm: 70, mode: "pump", pellets: 8, hipSpread: deg(5), adsSpread: deg(3.6), adsMs: 250, reloadMs: 3200,
@@ -90,10 +91,10 @@ export const WEAPONS = {
     damage: [20, 12], range: [7, 18], rpm: 1000, mode: "auto", hipSpread: deg(2.5), adsSpread: deg(1.0), adsMs: 130, reloadMs: 1600,
     mag: 20, reserve: 80, moveMult: 1.05, headMult: 1.4, kick: deg(0.5), kickH: deg(0.45), zoom: 1.1 },
   burnout: { id: "burnout", name: "Burnout", cls: "launcher", slot: "secondary", type: "Shoulder-fired rocket", role: "Counters campers",
-    damage: [150, 150], range: [100, 200], rpm: 40, mode: "semi", hipSpread: deg(1.5), adsSpread: deg(0.2), adsMs: 450, reloadMs: 3500,
+    damage: [160, 160], range: [100, 200], rpm: 40, mode: "semi", hipSpread: deg(1.5), adsSpread: deg(0.2), adsMs: 450, reloadMs: 3500,
     mag: 1, reserve: 2, moveMult: 0.92, headMult: 1, kick: deg(3), kickH: deg(0.5), splash: 4, zoom: 1.3 },
   knife: { id: "knife", name: "Combat Knife", cls: "melee", slot: "secondary", type: "Knife", role: "Gun Game finisher",
-    damage: [100, 100], range: [2.4, 2.4], rpm: 100, mode: "melee", hipSpread: 0, adsSpread: 0, adsMs: 100, reloadMs: 0,
+    damage: [150, 150], range: [2.4, 2.4], rpm: 100, mode: "melee", hipSpread: 0, adsSpread: 0, adsMs: 100, reloadMs: 0,
     mag: 0, reserve: 0, moveMult: 1.1, headMult: 1, kick: 0, kickH: 0, zoom: 1 },
 } as const satisfies Record<string, Omit<Weapon, "id"> & { id: string }>;
 
@@ -108,7 +109,7 @@ export const GUN_GAME_LADDER: WeaponId[] = [
   "mauler", "breaker", "lantern", "quill", "spur", "hammer", "knife",
 ];
 
-export const MELEE = { range: 2.4, damage: 100, cooldown: 0.7 } as const;
+export const MELEE = { range: 2.4, damage: PLAYER.maxHealth, cooldown: 0.7 } as const;
 
 /** Damage at a distance with linear falloff between range[0] and range[1]. */
 export function damageAt(w: Weapon, distance: number): number {
@@ -134,9 +135,9 @@ export function recoilFor(w: Weapon, shotIndex: number): [number, number] {
   return [side, up];
 }
 
-/** Time-to-kill in ms against 100 HP at close range, body shots. */
+/** Time-to-kill in ms against a full-health player at close range, body shots. */
 export function closeTtk(w: Weapon): number {
   const perShot = w.damage[0] * (w.pellets ?? 1);
-  const shots = Math.ceil(100 / perShot);
+  const shots = Math.ceil(PLAYER.maxHealth / perShot);
   return ((shots - 1) * 60000) / w.rpm;
 }

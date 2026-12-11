@@ -10,7 +10,8 @@ import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
 import type { Connection } from "./net.ts";
 import type { Settings } from "./settings.ts";
-import { Avatar, FFA_ENEMY, TEAM_COLORS, addLights, buildMap } from "./world.ts";
+import { Avatar, FFA_ENEMY, TEAM_COLORS, addLights, buildMap, buildProps } from "./world.ts";
+import { loadAssets } from "./assets.ts";
 import { ViewModel } from "./viewmodel.ts";
 
 /** Test hook: `?autotest` accepts input without pointer lock (headless browsers). */
@@ -48,7 +49,7 @@ export class Game {
   private correction = new THREE.Vector3();
   private lastCorrection = 0;
   private alive = false;
-  private hp = 100;
+  private hp: number = PLAYER.maxHealth;
   private respawnIn = 0;
   private wantSlot = 0;
 
@@ -108,6 +109,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 400);
     this.camera.rotation.order = "YXZ";
     this.scene.add(buildMap(this.map));
+    void loadAssets().then(() => { if (this.running) this.scene.add(buildProps(this.map)); });
     addLights(this.scene, this.map);
     this.vmScene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2.2));
     const key = new THREE.DirectionalLight(0xffffff, 1.5);
@@ -439,7 +441,7 @@ export class Game {
     const vfov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI;
     if (Math.abs(this.camera.fov - vfov) > 0.01) { this.camera.fov += (vfov - this.camera.fov) * Math.min(1, dt * 20); this.camera.updateProjectionMatrix(); }
 
-    this.renderRemotes();
+    this.renderRemotes(dt);
 
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i]!;
@@ -479,7 +481,7 @@ export class Game {
     this.hud.update(dt);
   }
 
-  private renderRemotes() {
+  private renderRemotes(dt: number) {
     const rt = this.renderTick();
     let a: Snap | undefined, b: Snap | undefined;
     for (let i = this.snaps.length - 1; i >= 0; i--) {
@@ -494,19 +496,20 @@ export class Game {
       if (pa.id === this.myId) continue;
       const pb = b?.players.get(pa.id) ?? pa;
       seen.add(pa.id);
+      const color = this.colorFor(pa);
+      const kind = color === TEAM_COLORS[0] ? "soldier" : "enemy";
       let av = this.avatars.get(pa.id);
-      if (!av) { av = new Avatar(this.colorFor(pa)); this.avatars.set(pa.id, av); this.scene.add(av.root); }
-      av.setColor(this.colorFor(pa));
-      av.root.visible = pa.alive && pb.alive;
-      const h = pb.crouch || pb.slide ? PLAYER.crouchHeight : PLAYER.height;
-      av.pose(
-        pa.pos.x + (pb.pos.x - pa.pos.x) * t,
-        pa.pos.y + (pb.pos.y - pa.pos.y) * t,
-        pa.pos.z + (pb.pos.z - pa.pos.z) * t,
-        angleLerp(pa.yaw, pb.yaw, t), pa.pitch + (pb.pitch - pa.pitch) * t, h, pb.slide,
-      );
+      if (av && (av.kind !== kind || av.stale)) { this.scene.remove(av.root); av.dispose(); av = undefined; }
+      if (!av) { av = new Avatar(kind, color); this.avatars.set(pa.id, av); this.scene.add(av.root); }
+      av.update(dt, {
+        x: pa.pos.x + (pb.pos.x - pa.pos.x) * t,
+        y: pa.pos.y + (pb.pos.y - pa.pos.y) * t,
+        z: pa.pos.z + (pb.pos.z - pa.pos.z) * t,
+        yaw: angleLerp(pa.yaw, pb.yaw, t), pitch: pa.pitch + (pb.pitch - pa.pitch) * t,
+        crouch: pb.crouch, slide: pb.slide, alive: pa.alive && pb.alive, weapon: pb.weapon,
+      });
     }
-    for (const [id, av] of this.avatars) if (!seen.has(id)) { this.scene.remove(av.root); this.avatars.delete(id); }
+    for (const [id, av] of this.avatars) if (!seen.has(id)) { this.scene.remove(av.root); av.dispose(); this.avatars.delete(id); }
   }
 
   dispose() {

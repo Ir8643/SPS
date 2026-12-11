@@ -1,4 +1,4 @@
-import { MODES, weapon, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
+import { MODES, PLAYER, weapon, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -26,8 +26,9 @@ export class Hud {
   show(v: boolean) { this.root.style.display = v ? "block" : "none"; }
 
   vitals(hp: number, ws: WeaponState | null) {
-    this.hp.style.width = `${Math.max(0, hp)}%`;
-    this.hp.style.background = hp > 60 ? "#e5e7eb" : hp > 30 ? "#fbbf24" : "#ef4444";
+    const pct = (Math.max(0, hp) / PLAYER.maxHealth) * 100;
+    this.hp.style.width = `${pct}%`;
+    this.hp.style.background = pct > 60 ? "#e5e7eb" : pct > 30 ? "#fbbf24" : "#ef4444";
     this.hpText.textContent = String(Math.max(0, Math.ceil(hp)));
     if (!ws) return;
     const w = weapon(ws.loadout[ws.slot] ?? ws.loadout[0]);
