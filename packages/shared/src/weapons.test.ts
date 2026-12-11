@@ -6,7 +6,7 @@ import {
 
 describe("roster", () => {
   it("matches the design doc close-range TTKs", () => {
-    const expected: Partial<Record<WeaponId, number>> = { vanta: 225, kestrel: 194, tallis: 218, wisp: 200, hornet: 218, ratchet: 253, bulwark: 277, grinder: 257 };
+    const expected: Partial<Record<WeaponId, number>> = { vanta: 375, kestrel: 387, tallis: 327, wisp: 333, hornet: 327, ratchet: 379, bulwark: 369, grinder: 343 };
     for (const [id, ms] of Object.entries(expected)) expect(Math.round(closeTtk(weapon(id as WeaponId)))).toBe(ms);
   });
   it("has 17 guns plus the knife", () => {

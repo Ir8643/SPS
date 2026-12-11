@@ -40,9 +40,9 @@ export const PLAYER = {
   crouchHeight: 1.2,
   eyeHeight: 1.62,
   crouchEyeHeight: 1.05,
-  maxHealth: 100,
+  maxHealth: 150,
   regenDelay: 4,
-  regenPerSecond: 40,
+  regenPerSecond: 60,
   respawnTime: 3,
   /** Seconds of invulnerability after spawning, broken by firing. */
   spawnProtection: 2.5,

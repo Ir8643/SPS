@@ -1,10 +1,11 @@
 import type { Vec3 } from "./math.ts";
+import { mirrorProps, propColliders, type Prop } from "./props.ts";
 
 export interface Box {
   min: Vec3;
   max: Vec3;
   /** Visual material hint for the client. */
-  kind?: "wall" | "cover" | "crate" | "container" | "platform" | "floor";
+  kind?: "wall" | "cover" | "crate" | "container" | "platform" | "floor" | "prop";
   color?: number;
 }
 
@@ -17,9 +18,13 @@ export interface GameMap {
   spawns: Vec3[][]; // [team0, team1]
   sky: number;
   ground: number;
+  /** Premade models placed in the map; their colliders are already in boxes. */
+  props?: Prop[];
+  /** Credit line shown in the lobby for maps built from premade kits. */
+  credit?: string;
 }
 
-export type MapId = "yard" | "terminal" | "ridge";
+export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard";
 
 const b = (x: number, z: number, w: number, d: number, h: number, y = 0, kind: Box["kind"] = "cover", color?: number): Box => ({
   min: { x: x - w / 2, y, z: z - d / 2 },
@@ -168,5 +173,113 @@ const ridge: GameMap = {
   ],
 };
 
-export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge };
+/** Build a map from premade models: colliders come from each model's bounds. */
+function propMap(base: Omit<GameMap, "boxes" | "props"> & { boxes?: Box[] }, props: Prop[]): GameMap {
+  return { ...base, props, boxes: [...(base.boxes ?? []), ...props.flatMap(propColliders)] };
+}
+const TOON = "Toon Shooter Game Kit by Quaternius (CC0)";
+
+/** Outpost: forward operating base. Containers, sandbag lines and a parked tank. */
+const outpost = propMap({
+  id: "outpost", name: "Outpost", half: 30, sky: 0xcfd8dc, ground: 0x7a6a50, credit: TOON,
+  boxes: perimeter(30, 5, C_DARK),
+  spawns: [
+    [{ x: -6, y: 0, z: -27 }, { x: 0, y: 0, z: -27 }, { x: 6, y: 0, z: -27 }, { x: -14, y: 0, z: -27 }, { x: 14, y: 0, z: -27 }, { x: 0, y: 0, z: -19 }],
+    [{ x: 6, y: 0, z: 27 }, { x: 0, y: 0, z: 27 }, { x: -6, y: 0, z: 27 }, { x: 14, y: 0, z: 27 }, { x: -14, y: 0, z: 27 }, { x: 0, y: 0, z: 19 }],
+  ],
+}, [
+  ...mirrorProps([
+    { id: "props:Container_Long", x: -18, z: -12, rot: 1 },
+    { id: "props:Crate", x: -15.9, z: -9 },
+    { id: "props:Container_Small", x: -9, z: -20 },
+    { id: "props:SackTrench", x: 0, z: -14 },
+    { id: "props:SackTrench", x: -7, z: -7 },
+    { id: "props:SackTrench_Small", x: 8, z: -8, rot: 1 },
+    { id: "props:Barrier_Single", x: 13, z: -16 },
+    { id: "props:Barrier_Single", x: -3, z: -22.5 },
+    { id: "props:Tank", x: 17, z: -6, rot: 1 },
+    { id: "props:WaterTank_Platform", x: 23, z: -17 },
+    { id: "props:Crate", x: 5, z: -20 },
+    { id: "props:Crate", x: 6.05, z: -20 },
+    { id: "props:Crate", x: 5.5, z: -20, y: 0.99 },
+    { id: "props:ExplodingBarrel", x: 10, z: -13 },
+    { id: "props:ExplodingBarrel", x: 10.9, z: -13.6 },
+    { id: "props:Structure_1", x: -24, z: -24 },
+    { id: "props:Tree_2", x: 26, z: -26 },
+    { id: "props:Tree_1", x: -27, z: -4 },
+    { id: "props:Barrier_Large", x: -12, z: -2 },
+    { id: "props:Container_Long", x: 21, z: -26 },
+    { id: "props:Pipes", x: -24, z: -1 },
+    { id: "props:CardboardBoxes_3", x: 5, z: -3 },
+    { id: "props:Pallet", x: -2, z: -25 },
+  ]),
+  { id: "props:WaterTank_Floor", x: 0, z: 0, rot: 1 },
+]);
+
+/** Downtown: a city block. Two side streets around a tower, cars for cover. */
+const downtown = propMap({
+  id: "downtown", name: "Downtown", half: 32, sky: 0xa9c9e6, ground: 0x55585c, credit: "City Builder Bits by Kay Lousberg / KayKit (CC0)",
+  boxes: perimeter(32, 6, C_DARK),
+  spawns: [
+    [{ x: -10, y: 0, z: -28 }, { x: 0, y: 0, z: -28 }, { x: 10, y: 0, z: -28 }, { x: -29, y: 0, z: -28 }, { x: 29, y: 0, z: -28 }, { x: 0, y: 0, z: -22 }],
+    [{ x: 10, y: 0, z: 28 }, { x: 0, y: 0, z: 28 }, { x: -10, y: 0, z: 28 }, { x: 29, y: 0, z: 28 }, { x: -29, y: 0, z: 28 }, { x: 0, y: 0, z: 22 }],
+  ],
+}, [
+  ...mirrorProps([
+    { id: "city:building_C", x: -21, z: -12, rot: 1 },
+    { id: "city:building_A", x: -21, z: -24, rot: 1 },
+    { id: "city:building_F", x: 21, z: -12, rot: 3 },
+    { id: "city:building_B", x: 21, z: -24, rot: 3 },
+    { id: "city:car_taxi", x: -10, z: -10 },
+    { id: "city:car_sedan", x: -8, z: -3, rot: 1 },
+    { id: "city:car_police", x: 11, z: -9, rot: 1 },
+    { id: "city:car_hatchback", x: 9, z: -18 },
+    { id: "city:car_stationwagon", x: -29, z: -12 },
+    { id: "city:dumpster", x: -14.5, z: -20, rot: 1 },
+    { id: "city:dumpster", x: 28.5, z: -5, rot: 1 },
+    { id: "city:box_A", x: 3, z: -14 },
+    { id: "city:box_B", x: 4, z: -14.8 },
+    { id: "city:streetlight", x: -15.5, z: -5, rot: 2 },
+    { id: "city:firehydrant", x: 15.5, z: -4 },
+    { id: "city:bush", x: -15, z: -27 },
+    { id: "city:bush", x: 15, z: -27 },
+  ]),
+  { id: "city:building_H", x: 0, z: 0 },
+]);
+
+/** Scrapyard: wrecked cars and junk piles. Short sightlines, lots of flanks. */
+const scrapyard = propMap({
+  id: "scrapyard", name: "Scrapyard", half: 28, sky: 0xd9c7a7, ground: 0x6b5f4b, credit: TOON,
+  boxes: perimeter(28, 5, C_DARK),
+  spawns: [
+    [{ x: -6, y: 0, z: -25 }, { x: 0, y: 0, z: -25 }, { x: 6, y: 0, z: -25 }, { x: -16, y: 0, z: -25 }, { x: 16, y: 0, z: -25 }, { x: 0, y: 0, z: -23 }],
+    [{ x: 6, y: 0, z: 25 }, { x: 0, y: 0, z: 25 }, { x: -6, y: 0, z: 25 }, { x: 16, y: 0, z: 25 }, { x: -16, y: 0, z: 25 }, { x: 0, y: 0, z: 23 }],
+  ],
+}, [
+  ...mirrorProps([
+    { id: "props:Debris_BrokenCar", x: -14, z: -10, rot: 1 },
+    { id: "props:Debris_BrokenCar", x: 6, z: -15 },
+    { id: "props:Debris_BrokenCar", x: 16, z: -4, rot: 1 },
+    { id: "props:Debris_Tires", x: -4, z: -12 },
+    { id: "props:Debris_Tires", x: 20, z: -15 },
+    { id: "props:TrashContainer", x: -20, z: -19, rot: 1 },
+    { id: "props:TrashContainer", x: 3, z: -6 },
+    { id: "props:Container_Small", x: 22, z: -22 },
+    { id: "props:Container_Small", x: 22, z: -22, y: 2.71 },
+    { id: "props:Pipes", x: -8, z: -19, rot: 1 },
+    { id: "props:CardboardBoxes_3", x: 11, z: -11 },
+    { id: "props:CardboardBoxes_2", x: 12.4, z: -11 },
+    { id: "props:GasTank", x: -21, z: -8 },
+    { id: "props:ExplodingBarrel", x: -19.8, z: -7 },
+    { id: "props:MetalFence", x: -6, z: -4 },
+    { id: "props:Barrier_Trash", x: 0, z: -15.5 },
+    { id: "props:Tree_3", x: -24, z: -25 },
+    { id: "props:Tree_4", x: 24, z: -2 },
+    { id: "props:Pallet", x: -1, z: -9 },
+    { id: "props:Pallet_Broken", x: 9, z: -22 },
+    { id: "props:SackTrench_Small", x: 7, z: -3.5 },
+  ]),
+]);
+
+export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard };
 export const MAP_IDS = Object.keys(MAPS) as MapId[];

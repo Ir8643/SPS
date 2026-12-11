@@ -1,5 +1,5 @@
 import {
-  emptyInput, newMoveState, newWeaponState,
+  PLAYER, emptyInput, newMoveState, newWeaponState,
   type MoveState, type PlayerInput, type WeaponId, type WeaponState,
 } from "@sps/shared";
 import type { BotBrain } from "./bots.ts";
@@ -37,7 +37,7 @@ export function newPlayer(id: string, name: string, team: number, ws: WebSocket 
     id, name, team, ready: !!bot, bot, ws, userId: null,
     move: newMoveState({ x: 0, y: 0, z: 0 }), weapon: newWeaponState(loadout), loadout,
     inputs: [], lastInput: emptyInput(0), ack: 0,
-    hp: 100, alive: false, respawnAt: 0, lastDamageAt: 0, protectedUntil: 0,
+    hp: PLAYER.maxHealth, alive: false, respawnAt: 0, lastDamageAt: 0, protectedUntil: 0,
     kills: 0, deaths: 0, score: 0, level: 0, ping: 0, joinedAt: now,
   };
 }

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { PLAYER, type GameMap } from "@sps/shared";
+import { PLAYER, propScale, weapon, type GameMap, type WeaponClass, type WeaponId } from "@sps/shared";
+import { assetsReady, characterModel, propModel } from "./assets.ts";
 
 /** Procedural checker texture so surfaces read at speed without image downloads. */
 function gridTexture(base: number, line: number, size = 64): THREE.CanvasTexture {
@@ -42,6 +43,7 @@ export function buildMap(map: GameMap): THREE.Group {
 
   const texCache = new Map<number, THREE.CanvasTexture>();
   for (const b of map.boxes) {
+    if (b.kind === "prop") continue;
     const w = b.max.x - b.min.x, h = b.max.y - b.min.y, d = b.max.z - b.min.z;
     const color = b.color ?? 0x888888;
     let tex = texCache.get(color);
@@ -65,6 +67,20 @@ export function buildMap(map: GameMap): THREE.Group {
   return group;
 }
 
+/** The premade models placed in a map. Call once the model packs have loaded. */
+export function buildProps(map: GameMap): THREE.Group {
+  const group = new THREE.Group();
+  for (const p of map.props ?? []) {
+    const model = propModel(p.id);
+    if (!model) continue;
+    model.position.set(p.x, p.y ?? 0, p.z);
+    model.rotation.y = ((p.rot ?? 0) * Math.PI) / 2;
+    model.scale.setScalar(propScale(p));
+    group.add(model);
+  }
+  return group;
+}
+
 export function addLights(scene: THREE.Scene, map: GameMap): THREE.DirectionalLight {
   scene.background = new THREE.Color(map.sky);
   scene.fog = new THREE.Fog(map.sky, 40, map.half * 4);
@@ -84,36 +100,117 @@ export function addLights(scene: THREE.Scene, map: GameMap): THREE.DirectionalLi
 export const TEAM_COLORS = [0x3b82f6, 0xef4444];
 export const FFA_ENEMY = 0xf59e0b;
 
-/** A simple readable soldier: body, head, and a gun stub. */
+/** Which of the character's built-in guns to show for each weapon class. */
+const HELD_GUN: Record<WeaponClass, string> = {
+  ar: "AK", smg: "SMG", lmg: "ShortCannon", dmr: "Sniper_2", sniper: "Sniper", shotgun: "Shotgun",
+  pistol: "Pistol", launcher: "RocketLauncher", melee: "Knife_1",
+};
+const ALL_GUNS = ["AK", "GrenadeLauncher", "Knife_1", "Knife_2", "Pistol", "Revolver", "Revolver_Small", "RocketLauncher", "ShortCannon", "Shotgun", "Shovel", "SMG", "Sniper", "Sniper_2"];
+
+/** Model height in its own units, used to scale it to the player's height. */
+const MODEL_HEIGHT = 2.2;
+
+export interface AvatarPose {
+  x: number; y: number; z: number;
+  yaw: number; pitch: number;
+  crouch: boolean; slide: boolean; alive: boolean;
+  weapon: WeaponId;
+}
+
+/**
+ * A remote player. Uses the animated CC0 character when it has loaded, and a capsule otherwise.
+ * Friendly players are the green soldier, enemies the red one.
+ */
 export class Avatar {
   root = new THREE.Group();
-  body: THREE.Mesh;
-  head: THREE.Mesh;
-  gun: THREE.Mesh;
-  private bodyMat: THREE.MeshStandardMaterial;
-  constructor(color: number) {
-    this.bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
-    this.body = new THREE.Mesh(new THREE.CapsuleGeometry(PLAYER.radius, 1, 4, 10), this.bodyMat);
-    this.body.castShadow = true;
-    this.head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), new THREE.MeshStandardMaterial({ color: 0xe0c3a0, roughness: 0.8 }));
-    this.head.castShadow = true;
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.1), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, metalness: 0.5 }));
-    visor.position.set(0, 0.03, -0.16);
-    this.head.add(visor);
-    this.gun = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.7), new THREE.MeshStandardMaterial({ color: 0x222222 }));
-    this.gun.castShadow = true;
-    this.root.add(this.body, this.head, this.gun);
+  private mixer: THREE.AnimationMixer | null = null;
+  private actions = new Map<string, THREE.AnimationAction>();
+  private current: THREE.AnimationAction | null = null;
+  private guns = new Map<string, THREE.Object3D>();
+  private torso: THREE.Object3D | null = null;
+  private fallback: THREE.Mesh | null = null;
+  private last = new THREE.Vector3();
+  private speed = 0;
+  private vy = 0;
+  private deadFor = 0;
+  private heldGun = "";
+
+  constructor(readonly kind: "soldier" | "enemy", color: number) {
+    const model = characterModel(kind);
+    if (model) {
+      const s = PLAYER.height / MODEL_HEIGHT;
+      model.scene.scale.setScalar(s);
+      // The model faces +Z; players look down -Z at yaw 0.
+      model.scene.rotation.y = Math.PI;
+      this.root.add(model.scene);
+      this.mixer = new THREE.AnimationMixer(model.scene);
+      for (const clip of model.clips) this.actions.set(clip.name, this.mixer.clipAction(clip));
+      const death = this.actions.get("Death");
+      if (death) { death.setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true; }
+      model.scene.traverse((o) => {
+        if (ALL_GUNS.includes(o.name)) this.guns.set(o.name, o);
+        if (o.name === "Torso" && (o as THREE.Bone).isBone) this.torso = o;
+      });
+      this.play("Idle_Shoot");
+    } else {
+      this.fallback = new THREE.Mesh(new THREE.CapsuleGeometry(PLAYER.radius, 1, 4, 10), new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
+      this.fallback.position.y = 0.9;
+      this.fallback.castShadow = true;
+      this.root.add(this.fallback);
+    }
   }
-  setColor(c: number) { this.bodyMat.color.setHex(c); }
-  pose(x: number, y: number, z: number, yaw: number, pitch: number, height: number, sliding: boolean) {
-    this.root.position.set(x, y, z);
-    this.root.rotation.y = yaw;
-    const bodyLen = height - 0.45;
-    this.body.scale.set(1, Math.max(0.4, bodyLen / 1.7), 1);
-    this.body.position.y = (bodyLen + PLAYER.radius * 2) / 2 * 0.98;
-    this.body.rotation.x = sliding ? -0.5 : 0;
-    this.head.position.set(0, height - 0.17, sliding ? 0.25 : 0);
-    this.gun.position.set(0.25, height - 0.45, -0.35);
-    this.gun.rotation.x = pitch;
+
+  private play(name: string, fade = 0.15) {
+    const next = this.actions.get(name);
+    if (!next || next === this.current) return;
+    next.reset().play();
+    if (this.current) next.crossFadeFrom(this.current, fade, false);
+    this.current = next;
+  }
+
+  private holdGun(cls: WeaponClass) {
+    const name = HELD_GUN[cls];
+    if (name === this.heldGun) return;
+    this.heldGun = name;
+    for (const [n, o] of this.guns) o.visible = n === name;
+  }
+
+  update(dt: number, p: AvatarPose) {
+    this.root.position.set(p.x, p.y, p.z);
+    this.root.rotation.y = p.yaw;
+    if (dt > 0) {
+      const dx = p.x - this.last.x, dz = p.z - this.last.z, dy = p.y - this.last.y;
+      const k = Math.min(1, dt * 10);
+      this.speed += (Math.hypot(dx, dz) / dt - this.speed) * k;
+      this.vy += (dy / dt - this.vy) * k;
+    }
+    this.last.set(p.x, p.y, p.z);
+
+    if (!p.alive) {
+      this.deadFor += dt;
+      this.root.visible = this.deadFor < 2.5 && this.mixer !== null;
+      this.play("Death", 0.1);
+    } else {
+      this.deadFor = 0;
+      this.root.visible = true;
+      if (p.slide || p.crouch) this.play("Duck");
+      else if (Math.abs(this.vy) > 1.5) this.play("Jump_Idle");
+      else if (this.speed > 5.5) this.play("Run_Shoot");
+      else if (this.speed > 0.6) this.play("Walk_Shoot");
+      else this.play("Idle_Shoot");
+    }
+    this.holdGun(weapon(p.weapon).cls);
+    if (this.current) this.current.timeScale = this.current.getClip().name === "Run_Shoot" ? Math.max(0.8, this.speed / 7) : 1;
+    this.mixer?.update(dt);
+    // Lean the upper body with the aim so you can see where someone is looking.
+    if (this.torso && p.alive) this.torso.rotateX(-p.pitch * 0.8);
+    if (this.fallback) this.fallback.scale.y = p.crouch || p.slide ? 0.65 : 1;
+  }
+
+  /** True while showing the capsule stand-in that should be swapped once models load. */
+  get stale() { return this.fallback !== null && assetsReady(); }
+
+  dispose() {
+    this.mixer?.stopAllAction();
   }
 }

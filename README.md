@@ -56,7 +56,9 @@ Deploy jobs use a GitHub environment named `production`; add required reviewers 
 
 ## Playing
 
-Open the site, pick a name, and hit **Quick play vs bots** for an instant 3v3, or **Create private match** and share the invite link. The host picks the mode (Team Deathmatch, Gun Game, Team Gun Game, Slipstream) and map (Yard, Terminal, Ridge), and can fill empty slots with bots.
+Open the site, pick a name, and hit **Quick play vs bots** for an instant 3v3, or **Create private match** and share the invite link. The host picks the mode (Team Deathmatch, Gun Game, Team Gun Game, Slipstream) and map (Yard, Terminal, Ridge, plus Outpost, Downtown and Scrapyard built from premade CC0 kits), and can fill empty slots with bots. Players have 150 health, so most rifles kill in about 0.33 to 0.39 seconds up close.
+
+Characters, guns and the premade-kit maps use free CC0 art; see [CREDITS.md](CREDITS.md).
 
 | Action | Key |
 | --- | --- |

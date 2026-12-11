@@ -1,6 +1,7 @@
 export * from "./tuning.ts";
 export * from "./math.ts";
 export * from "./map.ts";
+export * from "./props.ts";
 export * from "./physics.ts";
 export * from "./movement.ts";
 export * from "./weapons.ts";

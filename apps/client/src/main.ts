@@ -6,6 +6,7 @@ import {
 import { Sfx } from "./audio.ts";
 import { accessToken, ensureProfile, initAuth, leaderboard, refreshSession, sendMagicLink, signOut, type Account } from "./auth.ts";
 import { Game } from "./game.ts";
+import { loadAssets } from "./assets.ts";
 import { Hud } from "./hud.ts";
 import { Connection } from "./net.ts";
 import { loadSettings, saveSettings, type Settings } from "./settings.ts";
@@ -175,6 +176,7 @@ function updateLobby(l: LobbyState) {
   modeSel.disabled = mapSel.disabled = !host;
   modeSel.value = l.mode;
   mapSel.value = l.map;
+  $("map-credit").textContent = MAPS[l.map].credit ? `Map built from ${MAPS[l.map].credit}` : "";
   $("mode-blurb").textContent = MODES[l.mode].blurb;
   const teams = MODES[l.mode].teams;
   (document.querySelector(".team.ffa") as HTMLElement).hidden = teams;
@@ -193,6 +195,9 @@ function updateLobby(l: LobbyState) {
   const gunGame = l.mode === "gungame" || l.mode === "teamgungame";
   $("loadout-note").textContent = gunGame ? "Gun Game picks your guns for you; this loadout is used in other modes." : "";
 }
+
+// Start fetching the models while the player is in the menus.
+void loadAssets();
 
 $<HTMLSelectElement>("mode").innerHTML = MODE_IDS.map((id) => `<option value="${id}">${MODES[id].name}</option>`).join("");
 $<HTMLSelectElement>("map").innerHTML = MAP_IDS.map((id) => `<option value="${id}">${MAPS[id].name}</option>`).join("");
