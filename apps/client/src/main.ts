@@ -3,7 +3,7 @@ import {
   PERKS, PERK_TIERS, validPerks, type PerkId,
   GEAR, LETHAL_IDS, TACTICAL_IDS, type GearId, type LethalId, type TacticalId,
   MAPS, MAP_IDS, MODES, MODE_IDS, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
-  type LobbyState, type MatchResult, type ServerMessage, type WeaponId,
+  sourceName, type KillSource, type LobbyState, type MatchResult, type ServerMessage, type WeaponId,
 } from "@sps/shared";
 import { Sfx } from "./audio.ts";
 import { accessToken, ensureProfile, initAuth, leaderboard, refreshSession, sendMagicLink, signOut, type Account } from "./auth.ts";
@@ -12,6 +12,8 @@ import { loadAssets } from "./assets.ts";
 import { announcer } from "./announcer.ts";
 import { Hud } from "./hud.ts";
 import { Connection } from "./net.ts";
+import { MenuBackdrop } from "./backdrop.ts";
+import { CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
 import { loadSettings, saveSettings, type Settings } from "./settings.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -31,9 +33,9 @@ let account: Account | null = null;
 let settingsReturn: "menu" | "pause" | "lobby" = "menu";
 let pendingBots = 0;
 
-type ScreenId = "menu" | "lobby" | "pause" | "settings" | "controls" | "end" | null;
+type ScreenId = "menu" | "lobby" | "pause" | "settings" | "controls" | "end" | "profile" | null;
 function show(screen: ScreenId) {
-  for (const id of ["menu", "lobby", "pause", "settings", "controls", "end"]) $(id).hidden = id !== screen;
+  for (const id of ["menu", "lobby", "pause", "settings", "controls", "end", "profile"]) $(id).hidden = id !== screen;
   document.body.classList.toggle("unlocked", screen === null && !!game && !game.locked);
 }
 
@@ -87,7 +89,7 @@ async function joinMatch(code: string, quick: boolean) {
     leaveMatch();
     $("menu-error").textContent = reason === "full" ? "That match is full." : "Disconnected from the match.";
   });
-  conn.send({ t: "hello", name, token: await accessToken() });
+  conn.send({ t: "hello", name, token: await accessToken(), card: career.card });
   sendLoadout();
   history.replaceState(null, "", `?match=${encodeURIComponent(code)}`);
   void quick;
@@ -143,7 +145,7 @@ function startGame(mode: LobbyState["mode"], map: LobbyState["map"]) {
   game?.dispose();
   game = new Game(conn, myId, mode, map, settings, sfx, hud, () => { if (game && lobby?.phase !== "ended") show("pause"); });
   game.setFakeLag(Number($<HTMLInputElement>("lag").value));
-  if (lobby) for (const p of lobby.players) game.names.set(p.id, p.name);
+  if (lobby) for (const p of lobby.players) { game.names.set(p.id, p.name); game.cards.set(p.id, p.card ?? "dawn"); }
   game.phase = "countdown";
   hud.show(true);
   show(null);
@@ -157,7 +159,7 @@ function updateLobby(l: LobbyState) {
   lobby = l;
   if (game) {
     game.phase = l.phase;
-    for (const p of l.players) game.names.set(p.id, p.name);
+    for (const p of l.players) { game.names.set(p.id, p.name); game.cards.set(p.id, p.card ?? "dawn"); }
     if (l.phase === "countdown") {
       const c = Math.ceil(l.timer);
       if (c !== lastCountdown && c > 0) { hud.message(`<span style="font-size:48px;font-weight:900">${c}</span>`, 0.9); sfx.countdown(false); }
@@ -188,7 +190,7 @@ function updateLobby(l: LobbyState) {
   (document.querySelector(".team.team1") as HTMLElement).hidden = !teams;
   $("switch-team").hidden = !teams;
   const li = (p: LobbyState["players"][number]) =>
-    `<li class="${p.id === myId ? "me" : ""}"><span>${esc(p.name)}${p.host ? ' <span class="tag">HOST</span>' : ""}</span><span class="tag">${p.bot ? "BOT" : p.ready ? "READY" : ""}</span></li>`;
+    `<li class="${p.id === myId ? "me" : ""}"><span><img class="mini" src="${miniCard(p.card ?? "dawn", p.name)}" alt=""> ${esc(p.name)}${p.host ? ' <span class="tag">HOST</span>' : ""}</span><span class="tag">${p.bot ? "BOT" : p.ready ? "READY" : ""}</span></li>`;
   $("team0").innerHTML = l.players.filter((p) => p.team === 0).map(li).join("");
   $("team1").innerHTML = l.players.filter((p) => p.team === 1).map(li).join("");
   $("ffa").innerHTML = l.players.map(li).join("");
@@ -307,9 +309,65 @@ function showEnd(r: MatchResult) {
   const rows = [...r.players].sort((a, b) => b.score - a.score || b.kills - a.kills)
     .map((p) => `<tr class="${p.id === myId ? "me" : ""}"><td>${esc(p.name)}</td><td>${teams ? (p.team === 0 ? "Blue" : "Red") : ""}</td><td>${p.score}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`).join("");
   $("end-board").innerHTML = `<table><tr><th>Player</th><th>${teams ? "Team" : ""}</th><th>Score</th><th>K</th><th>D</th></tr>${rows}</table>`;
+  if (me && game) {
+    const stats = { ...game.stats, score: me.score };
+    const before = levelOf(career.xp).level;
+    const { xp, newCards } = recordMatch(career, stats, title === "Victory");
+    const lv = levelOf(career.xp);
+    const unlocks = newCards.map((c) => `<div class="unlock"><img src="${cardUrl(c.id, settings.name || "You", lv.level, 300)}" alt=""><div><b>New calling card:</b> ${esc(c.name)}<br><span class="muted">${esc(c.how)}</span></div></div>`).join("");
+    $("end-progress").innerHTML = `<h3>+${xp} XP${lv.level > before ? ` &middot; <span style="color:var(--accent)">Level up! ${lv.level}</span>` : ` &middot; Level ${lv.level}`}</h3><div class="xpbar"><i style="width:${(100 * lv.into) / lv.need}%"></i></div>${unlocks}`;
+    renderProfile();
+  } else $("end-progress").innerHTML = "";
   if (document.pointerLockElement) document.exitPointerLock();
   show("end");
 }
+
+// ------------------------------------------------------------ profile and calling cards
+
+const career = loadCareer();
+const miniCache = new Map<string, string>();
+function miniCard(id: string, name: string) {
+  const key = `${id}|${name}`;
+  let url = miniCache.get(key);
+  if (!url) { url = cardUrl(id, name, 0, 180); miniCache.set(key, url); }
+  return url;
+}
+
+function renderProfile() {
+  const name = nameInput.value.trim() || settings.name || "Player";
+  const lv = levelOf(career.xp);
+  drawCard($<HTMLCanvasElement>("my-card"), career.card, name, lv.level);
+  drawCard($<HTMLCanvasElement>("profile-card"), career.card, name, lv.level);
+  const pct = `${(100 * lv.into) / lv.need}%`;
+  $("my-xp").style.width = $("profile-xp").style.width = pct;
+  const kd = career.deaths ? (career.kills / career.deaths).toFixed(2) : career.kills.toFixed(2);
+  $("my-summary").textContent = career.matches
+    ? `Level ${lv.level} · ${career.matches} matches · ${career.wins} wins · K/D ${kd}`
+    : `Level ${lv.level} · play a match to start your career`;
+  $("profile-level").textContent = `Level ${lv.level} · ${lv.into} / ${lv.need} XP to next level`;
+  const fav = favouriteWeapon(career);
+  const stat = (label: string, v: string | number) => `<div><b>${esc(String(v))}</b>${label}</div>`;
+  $("profile-stats").innerHTML = [
+    stat("Matches", career.matches), stat("Wins", career.wins),
+    stat("Win rate", career.matches ? `${Math.round((100 * career.wins) / career.matches)}%` : "-"),
+    stat("Kills", career.kills), stat("Deaths", career.deaths), stat("K/D", kd),
+    stat("Headshots", career.headshots), stat("Gear kills", career.gearKills), stat("Melee kills", career.knifeKills),
+    stat("Best streak", career.bestStreak), stat("Favourite", fav ? sourceName(fav as KillSource) : "-"),
+  ].join("");
+  $("card-grid").innerHTML = CARDS.map((c) => {
+    const owned = career.unlocked.includes(c.id);
+    return `<div class="cc ${owned ? "" : "locked"} ${c.id === career.card ? "sel" : ""}" data-id="${c.id}" title="${esc(c.how)}"><img src="${cardUrl(c.id, owned ? c.name : "Locked", 0, 300)}" alt="${esc(c.name)}"><div class="how">${owned ? esc(c.name) : esc(c.how)}</div></div>`;
+  }).join("");
+  for (const el of document.querySelectorAll<HTMLElement>("#card-grid .cc:not(.locked)")) {
+    el.onclick = () => { career.card = el.dataset.id!; saveCareer(career); sfx.click(); renderProfile(); };
+  }
+}
+$("open-profile").onclick = () => { renderProfile(); show("profile"); };
+$("change-card").onclick = () => { renderProfile(); show("profile"); };
+$("profile-done").onclick = () => show("menu");
+nameInput.addEventListener("input", () => renderProfile());
+renderProfile();
+new MenuBackdrop($("menu"));
 
 // ------------------------------------------------------------ pause and settings
 

@@ -85,6 +85,7 @@ export class Match extends DurableObject<Env> {
       if (!player) {
         if (msg.t !== "hello") return;
         player = this.join(server, msg.name);
+        if (typeof msg.card === "string" && /^[a-z]{1,16}$/.test(msg.card)) { player.card = msg.card; this.broadcastLobby(); }
         if (msg.token) void this.attachUser(player, msg.token);
         return;
       }
@@ -150,7 +151,7 @@ export class Match extends DurableObject<Env> {
 
   private lobbyState(): LobbyState {
     const players = [...this.players.values()].map((p) => ({
-      id: p.id, name: p.name, team: p.team, ready: p.ready, bot: !!p.bot, host: this.isHost(p),
+      id: p.id, name: p.name, team: p.team, ready: p.ready, bot: !!p.bot, host: this.isHost(p), card: p.card,
     }));
     const timer = this.phase === "countdown" || this.phase === "ended" ? Math.max(0, this.phaseEndsAt - this.now) : 0;
     return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer };
@@ -199,6 +200,7 @@ export class Match extends DurableObject<Env> {
           const id = `bot${++this.botCount}`;
           const bot = newPlayer(id, botName(this.botCount - 1), this.smallerTeam(), null, newBrain(this.botCount * 31), this.now);
           const prim = PRIMARY_IDS[(this.botCount * 5) % PRIMARY_IDS.length] ?? "vanta";
+          bot.card = ["rookie", "tide", "blade", "demo", "marksman"][this.botCount % 5]!;
           bot.loadout = [prim === "longbow" || prim === "quill" ? "vanta" : prim, "hammer"];
           this.players.set(id, bot);
           if (this.phase === "playing") { this.equip(bot); this.spawn(bot); }

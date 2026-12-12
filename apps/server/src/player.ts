@@ -7,6 +7,7 @@ import type { BotBrain } from "./bots.ts";
 export interface Player {
   id: string;
   name: string;
+  card: string;
   team: number;
   ready: boolean;
   bot: BotBrain | null;
@@ -41,10 +42,12 @@ export interface Player {
   joinedAt: number;
 }
 
+const BOT_CARDS = ["rookie"];
+
 export function newPlayer(id: string, name: string, team: number, ws: WebSocket | null, bot: BotBrain | null, now: number): Player {
   const loadout: [WeaponId, WeaponId] = ["vanta", "hammer"];
   return {
-    id, name, team, ready: !!bot, bot, ws, userId: null,
+    id, name, card: bot ? BOT_CARDS[id.length % BOT_CARDS.length]! : "dawn", team, ready: !!bot, bot, ws, userId: null,
     move: newMoveState({ x: 0, y: 0, z: 0 }), weapon: newWeaponState(loadout), loadout,
     perks: [...DEFAULT_PERKS], mods: perkMods(DEFAULT_PERKS), lethal: "shard", tactical: "fog", lethalN: 0, tacticalN: 0, stunUntil: 0, lastShotAt: -99, prevLethal: false, prevTactical: false,
     inputs: [], lastInput: emptyInput(0), ack: 0,

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import {
   MAPS, MODES, PLAYER, TICK_RATE, TICK_SECONDS,
   activeWeapon, cloneMove, cloneWeapon, emptyInput, eyeHeight, lookDir, newMoveState, newWeaponState,
-  playerHeight, rayWorld, sourceName, GEAR, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
+  playerHeight, rayWorld, sourceName, GEAR, WEAPONS, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type Vec3, type WeaponState,
 } from "@sps/shared";
@@ -15,6 +15,7 @@ import { loadAssets } from "./assets.ts";
 import { WorldFx } from "./worldfx.ts";
 import { Radar } from "./radar.ts";
 import { announcer } from "./announcer.ts";
+import { emptyMatchStats, type MatchStats } from "./profile.ts";
 import { ViewModel } from "./viewmodel.ts";
 
 /** Test hook: `?autotest` accepts input without pointer lock (headless browsers). */
@@ -64,6 +65,9 @@ export class Game {
   private timeLeft = 0;
   phase: Phase = "countdown";
   names = new Map<string, string>();
+  cards = new Map<string, string>();
+  /** This player's stats for the current match (for the career profile). */
+  stats: MatchStats = emptyMatchStats();
 
   // Input
   private keys = new Set<string>();
@@ -353,6 +357,16 @@ export class Game {
           this.anyKill = true;
           if (e.killer === this.myId) announcer.say("firstblood");
         }
+        if (e.killer === this.myId && e.victim !== this.myId) {
+          const st = this.stats;
+          st.kills++;
+          if (e.headshot) st.headshots++;
+          if (e.weapon === "knife") st.knifeKills++;
+          if (!(e.weapon in WEAPONS)) st.gearKills++;
+          else st.byWeapon[e.weapon] = (st.byWeapon[e.weapon] ?? 0) + 1;
+          st.bestStreak = Math.max(st.bestStreak, this.streak + 1);
+        }
+        if (e.victim === this.myId) this.stats.deaths++;
         if (e.victim === this.myId) { this.streak = 0; this.multi = 0; this.lastKiller = e.killer !== this.myId ? e.killer : null; }
         if (e.killer === this.myId && e.victim !== this.myId) this.onMyKill(e.victim, e.headshot);
         if (e.killer === this.myId && e.victim !== this.myId) {
@@ -360,7 +374,7 @@ export class Game {
           const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : "+100";
           this.hud.popup(e.headshot ? `${pts} HEADSHOT` : pts);
         }
-        if (e.victim === this.myId) this.hud.message(`Killed by <b>${esc(this.playerName(e.killer))}</b> &middot; ${esc(sourceName(e.weapon))}`, 3);
+        if (e.victim === this.myId) this.hud.killedBy(this.playerName(e.killer), sourceName(e.weapon), e.killer !== this.myId ? this.cards.get(e.killer) ?? "dawn" : null);
         break;
       }
       case "throw":
