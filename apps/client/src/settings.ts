@@ -7,10 +7,11 @@ export interface Settings {
   secondary: string;
   lethal: string;
   tactical: string;
+  perks: string[];
 }
 
 const KEY = "sps.settings";
-const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog" };
+const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"] };
 
 export function loadSettings(): Settings {
   try {

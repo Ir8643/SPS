@@ -1,5 +1,6 @@
 import type { PlayerInput } from "./movement.ts";
 import { MELEE, weapon, type WeaponId } from "./weapons.ts";
+import { NO_PERKS, type PerkMods } from "./perks.ts";
 
 export interface WeaponState {
   loadout: [WeaponId, WeaponId];
@@ -53,7 +54,7 @@ export interface WeaponStepResult {
  * Deterministic weapon step, shared by client prediction and the server.
  * `sprinting` blocks firing; `canAct` is false while dead or mantling.
  */
-export function stepWeapon(ws: WeaponState, input: PlayerInput, dt: number, sprinting: boolean, canAct: boolean): WeaponStepResult {
+export function stepWeapon(ws: WeaponState, input: PlayerInput, dt: number, sprinting: boolean, canAct: boolean, mods: PerkMods = NO_PERKS): WeaponStepResult {
   const out: WeaponStepResult = { shots: 0, melee: false, shotIndices: [] };
   const triggerPressed = input.fire && !ws.triggerHeld;
   const meleePressed = input.melee && !ws.meleeHeld;
@@ -71,7 +72,7 @@ export function stepWeapon(ws: WeaponState, input: PlayerInput, dt: number, spri
   const wantSlot = input.slot === 1 ? 1 : 0;
   if (wantSlot !== ws.slot && ws.loadout[wantSlot] !== ws.loadout[ws.slot]) {
     ws.slot = wantSlot;
-    ws.swap = 0.25;
+    ws.swap = 0.25 * mods.swapMult;
     ws.reload = 0;
     ws.burstLeft = 0;
     w = activeWeapon(ws);
@@ -79,7 +80,7 @@ export function stepWeapon(ws: WeaponState, input: PlayerInput, dt: number, spri
   if (ws.swap > 0) ws.swap = Math.max(0, ws.swap - dt);
 
   // ADS.
-  const adsRate = dt / (w.adsMs / 1000);
+  const adsRate = dt / ((w.adsMs * mods.adsMult) / 1000);
   const wantAds = input.ads && canAct && !sprinting && ws.reload <= 0 && w.mode !== "melee";
   ws.ads = Math.max(0, Math.min(1, ws.ads + (wantAds ? adsRate : -adsRate * 1.3)));
 
@@ -110,7 +111,7 @@ export function stepWeapon(ws: WeaponState, input: PlayerInput, dt: number, spri
   }
   const ammo = ws.ammo[s] ?? 0;
   if ((input.reload || (ammo === 0 && (input.fire || ws.sinceShot > 0.25))) && ammo < w.mag && (ws.reserve[s] ?? 0) > 0) {
-    ws.reload = w.reloadMs / 1000;
+    ws.reload = (w.reloadMs * mods.reloadMult) / 1000;
     ws.burstLeft = 0;
     return out;
   }

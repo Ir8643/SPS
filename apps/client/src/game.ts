@@ -2,7 +2,7 @@ import * as THREE from "three";
 import {
   MAPS, MODES, PLAYER, TICK_RATE, TICK_SECONDS,
   activeWeapon, cloneMove, cloneWeapon, emptyInput, eyeHeight, lookDir, newMoveState, newWeaponState,
-  playerHeight, rayWorld, sourceName, GEAR, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
+  playerHeight, rayWorld, sourceName, GEAR, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type Vec3, type WeaponState,
 } from "@sps/shared";
@@ -90,6 +90,7 @@ export class Game {
   private world: WorldState | null = null;
   private stun = 0;
   private gearSelf: Pick<SelfState, "lethal" | "tactical"> | null = null;
+  private mods: PerkMods;
   private lethalPressed = false;
   private tacticalPressed = false;
 
@@ -104,6 +105,7 @@ export class Game {
     private readonly onPause: () => void,
   ) {
     this.map = MAPS[mapId];
+    this.mods = perkMods(validPerks(settings.perks));
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight);
@@ -203,7 +205,7 @@ export class Game {
 
   get locked() { return document.pointerLockElement === this.renderer.domElement || FORCE_LOCK; }
   lock() { void this.renderer.domElement.requestPointerLock?.(); }
-  applySettings(s: Settings) { this.settings = s; this.sfx.volume = s.volume; }
+  applySettings(s: Settings) { this.settings = s; this.sfx.volume = s.volume; this.mods = perkMods(validPerks(s.perks)); }
   setFakeLag(ms: number) { this.conn.fakeLagMs = ms; this.conn.fakeJitterMs = ms > 0 ? ms * 0.1 : 0; }
 
   private sampleInput(): PlayerInput {
@@ -266,7 +268,7 @@ export class Game {
       for (const input of this.pending) {
         const ctx = this.moveCtx(ws);
         mv = stepMovement(mv, input, TICK_SECONDS, ctx);
-        stepWeapon(ws, input, TICK_SECONDS, mv.sprinting, ctx.canMove && mv.mantle < 0);
+        stepWeapon(ws, input, TICK_SECONDS, mv.sprinting, ctx.canMove && mv.mantle < 0, this.mods);
       }
       const after = new THREE.Vector3(mv.pos.x, mv.pos.y, mv.pos.z);
       const err = before.distanceTo(after);
@@ -290,7 +292,7 @@ export class Game {
   private moveCtx(ws: WeaponState) {
     return {
       boxes: this.map.boxes,
-      speedMult: activeWeapon(ws).moveMult * (this.stun > 0 ? 0.55 : 1),
+      speedMult: activeWeapon(ws).moveMult * this.mods.speedMult * (this.stun > 0 ? 0.55 : 1),
       ads: ws.ads > 0.5,
       canMove: this.alive && this.phase === "playing",
     };
@@ -408,7 +410,7 @@ export class Game {
     const wasGrounded = this.move.grounded;
     this.move = stepMovement(this.move, input, TICK_SECONDS, ctx);
     const reloadingBefore = this.weapon.reload > 0;
-    const res = stepWeapon(this.weapon, input, TICK_SECONDS, this.move.sprinting, ctx.canMove && this.move.mantle < 0);
+    const res = stepWeapon(this.weapon, input, TICK_SECONDS, this.move.sprinting, ctx.canMove && this.move.mantle < 0, this.mods);
     if (!reloadingBefore && this.weapon.reload > 0 && performance.now() - this.lastAmmoReload > 500) { this.sfx.reload(); this.lastAmmoReload = performance.now(); }
     if (wasGrounded && !this.move.grounded && this.move.vel.y > 0) this.sfx.jump();
     if (this.move.slide > 0 && !this.wasSliding) this.sfx.slide();
@@ -422,14 +424,14 @@ export class Game {
       for (const idx of res.shotIndices) {
         this.viewmodel.fire();
         this.sfx.shot(w.cls);
-        const [dy, dp] = spreadOffset(w, this.weapon.ads, input.seq * 16 + idx, 0, moving);
+        const [dy, dp] = spreadOffset(w, this.weapon.ads, input.seq * 16 + idx, 0, moving, this.mods.hipSpreadMult);
         const dir = lookDir(input.yaw + dy, input.pitch + dp);
         const d = rayWorld(eye, dir, this.map.boxes, 250);
         const muzzle = { x: eye.x + dir.x * 0.6 + Math.cos(this.yaw) * 0.15 * (1 - this.weapon.ads), y: eye.y - 0.1, z: eye.z + dir.z * 0.6 - Math.sin(this.yaw) * 0.15 * (1 - this.weapon.ads) };
         this.tracer(muzzle, { x: eye.x + dir.x * d, y: eye.y + dir.y * d, z: eye.z + dir.z * d }, 0xfff3c4);
         const [side, up] = recoilFor(w, idx);
-        this.pitch = Math.min(1.5, this.pitch + up * (1 - this.weapon.ads * 0.35));
-        this.yaw += side * (1 - this.weapon.ads * 0.35);
+        this.pitch = Math.min(1.5, this.pitch + up * (1 - this.weapon.ads * 0.35) * this.mods.recoilMult);
+        this.yaw += side * (1 - this.weapon.ads * 0.35) * this.mods.recoilMult;
       }
     }
     if (res.melee) { this.viewmodel.meleeSwing(); this.sfx.swing(); }
@@ -502,7 +504,8 @@ export class Game {
     this.hud.gear(this.gearSelf, this.stun);
     this.hud.scoreline(this.mode, me?.team ?? 0, this.teamScore, this.timeLeft, me, leader);
     const moving = speed > 1;
-    const cone = (w.hipSpread + (w.adsSpread - w.hipSpread) * this.weapon.ads) * (moving && this.weapon.ads < 0.5 ? 1.4 : 1);
+    const hip = w.hipSpread * this.mods.hipSpreadMult;
+    const cone = (hip + (w.adsSpread - hip) * this.weapon.ads) * (moving && this.weapon.ads < 0.5 ? 1.4 : 1);
     const px = (Math.tan(cone) / Math.tan((this.camera.fov * Math.PI) / 360)) * (innerHeight / 2);
     this.hud.crosshair(px, this.weapon.ads > 0.6 || !this.alive || this.move.sprinting);
     this.hud.scoped(scoped);

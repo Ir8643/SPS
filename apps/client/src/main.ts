@@ -1,5 +1,6 @@
 import "./style.css";
 import {
+  PERKS, PERK_TIERS, validPerks, type PerkId,
   GEAR, LETHAL_IDS, TACTICAL_IDS, type GearId, type LethalId, type TacticalId,
   MAPS, MAP_IDS, MODES, MODE_IDS, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
   type LobbyState, type MatchResult, type ServerMessage, type WeaponId,
@@ -261,10 +262,31 @@ function renderLoadout() {
     };
   }
 }
+function renderPerks() {
+  const chosen = validPerks(settings.perks);
+  $("perkcards").innerHTML = PERK_TIERS.map((tier, i) =>
+    tier.map((id) => `<div class="card perk ${chosen[i] === id ? "sel" : ""}" data-perk="${id}"><b>${esc(PERKS[id].name)}</b><span class="muted">Perk ${i + 1}</span><div style="margin-top:4px">${esc(PERKS[id].blurb)}</div></div>`).join(""),
+  ).join("");
+  for (const el of document.querySelectorAll<HTMLElement>("#perkcards .card")) {
+    el.onclick = () => {
+      const id = el.dataset.perk as PerkId;
+      const next = validPerks(settings.perks);
+      next[PERKS[id].tier] = id;
+      settings.perks = next;
+      saveSettings(settings);
+      sfx.click();
+      renderPerks();
+      sendLoadout();
+      game?.applySettings(settings);
+    };
+  }
+}
+renderPerks();
+
 function sendLoadout() {
   conn?.send({
     t: "loadout", primary: settings.primary as WeaponId, secondary: settings.secondary as WeaponId,
-    lethal: settings.lethal as LethalId, tactical: settings.tactical as TacticalId,
+    lethal: settings.lethal as LethalId, tactical: settings.tactical as TacticalId, perks: validPerks(settings.perks),
   });
 }
 renderLoadout();
