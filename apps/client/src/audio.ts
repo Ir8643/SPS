@@ -78,6 +78,47 @@ export class Sfx {
   reload() { this.tone(500, 0.04, 0.15, "square"); this.tone(350, 0.05, 0.15, "square", 0.25); }
   swing() { this.burst(2500, 0.7, 0.12, 0.3); }
   jump() { this.burst(400, 1, 0.06, 0.15); }
+  mantle() { this.burst(600, 0.8, 0.12, 0.2); this.burst(250, 1, 0.08, 0.18); }
+  /** Looping background bed for a map: wind, distant city or machine hum. Returns a stop function. */
+  ambience(kind: "wind" | "city" | "hum"): () => void {
+    const ctx = this.ensure();
+    if (!ctx || !this.noise || !this.master) return () => {};
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = kind === "hum" ? "lowpass" : "bandpass";
+    f.frequency.value = kind === "wind" ? 420 : kind === "city" ? 260 : 140;
+    f.Q.value = kind === "wind" ? 0.6 : 0.4;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.gain.linearRampToValueAtTime(kind === "hum" ? 0.05 : 0.035, ctx.currentTime + 2);
+    // Slow swell so the wind breathes.
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = kind === "wind" ? 0.09 : 0.03;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = kind === "wind" ? 160 : 40;
+    lfo.connect(lfoGain).connect(f.frequency);
+    src.connect(f).connect(g).connect(this.master);
+    let hum: OscillatorNode | null = null;
+    if (kind === "hum") {
+      hum = ctx.createOscillator();
+      hum.frequency.value = 60;
+      const hg = ctx.createGain();
+      hg.gain.value = 0.012;
+      hum.connect(hg).connect(g);
+      hum.start();
+    }
+    src.start();
+    lfo.start();
+    return () => {
+      const t = ctx.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0, t + 0.5);
+      setTimeout(() => { src.stop(); lfo.stop(); hum?.stop(); }, 600);
+    };
+  }
   slide() { this.burst(800, 0.4, 0.5, 0.25); }
   click() { this.tone(700, 0.03, 0.15, "square"); }
   countdown(final: boolean) { this.tone(final ? 1100 : 660, 0.15, 0.3, "sine"); }

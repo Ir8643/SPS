@@ -92,6 +92,32 @@ describe("movement", () => {
     expect(s.pos.y).toBeLessThan(0.5);
   });
 
+  it("mantles onto a ledge above head height", () => {
+    const ledge: Box = { min: { x: -3, y: 0, z: -20 }, max: { x: 3, y: 2.3, z: -1 } };
+    const s = run(() => ({ forward: 1, jump: true }), 120, start(), ctx([ledge]));
+    expect(s.pos.y).toBeCloseTo(2.3, 2);
+  });
+
+  it("vaults low thin cover while sprinting and keeps speed", () => {
+    const cover: Box = { min: { x: -3, y: 0, z: -4.6 }, max: { x: 3, y: 1.0, z: -4 } };
+    let vaulted = false;
+    let s = start();
+    for (let i = 0; i < 120; i++) {
+      s = stepMovement(s, { ...emptyInput(i), forward: 1, sprint: true }, TICK_SECONDS, ctx([cover]));
+      if (s.mantle >= 0) vaulted = true;
+    }
+    expect(vaulted).toBe(true);
+    expect(s.pos.z).toBeLessThan(-6);
+    expect(s.pos.y).toBeCloseTo(0, 3);
+    expect(speed(s)).toBeGreaterThan(MOVE.walkSpeed);
+  });
+
+  it("does not vault deep cover; it stops against it", () => {
+    const block: Box = { min: { x: -3, y: 0, z: -9 }, max: { x: 3, y: 1.0, z: -4 } };
+    const s = run(() => ({ forward: 1, sprint: true }), 120, start(), ctx([block]));
+    expect(s.pos.z).toBeGreaterThan(-4);
+  });
+
   it("is deterministic", () => {
     const f = (i: number) => ({ forward: 1, right: 0.3, sprint: true, jump: i % 40 === 0, crouch: i % 70 > 60, yaw: i * 0.01 });
     expect(run(f, 300)).toEqual(run(f, 300));

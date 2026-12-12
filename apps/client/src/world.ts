@@ -82,21 +82,6 @@ export function buildProps(map: GameMap): THREE.Group {
   return group;
 }
 
-export function addLights(scene: THREE.Scene, map: GameMap): THREE.DirectionalLight {
-  scene.background = new THREE.Color(map.sky);
-  scene.fog = new THREE.Fog(map.sky, 40, map.half * 4);
-  const dark = map.id === "terminal";
-  scene.add(new THREE.HemisphereLight(dark ? 0xc0c8d8 : 0xffffff, 0x404040, dark ? 1.6 : 1.4));
-  const sun = new THREE.DirectionalLight(dark ? 0xffe8c0 : 0xfff3e0, dark ? 1.4 : 2.4);
-  sun.position.set(20, 40, 12);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const s = map.half + 4;
-  Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 120 });
-  sun.shadow.bias = -0.0005;
-  scene.add(sun);
-  return sun;
-}
 
 export const TEAM_COLORS = [0x3b82f6, 0xef4444];
 export const FFA_ENEMY = 0xf59e0b;

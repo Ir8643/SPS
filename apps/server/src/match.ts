@@ -269,7 +269,10 @@ export class Match extends DurableObject<Env> {
     for (const s of pool) {
       const occupied = [...this.players.values()].some((o) => o !== p && o.alive && dist(o.move.pos, s) < 1.2);
       const minD = enemies.length ? Math.min(...enemies.map((e) => dist(e.move.pos, s))) : 50;
-      const score = minD - (occupied ? 100 : 0) + Math.random() * 4;
+      // Avoid spawning in an enemy's sight line (counts up to 45 m).
+      const eye = { x: s.x, y: s.y + 1.5, z: s.z };
+      const seen = enemies.filter((e) => dist(e.move.pos, s) < 45 && lineOfSight({ x: e.move.pos.x, y: e.move.pos.y + 1.5, z: e.move.pos.z }, eye, this.map.boxes)).length;
+      const score = Math.min(minD, 40) - seen * 25 - (occupied ? 100 : 0) + Math.random() * 4;
       if (score > bestScore) { bestScore = score; best = s; }
     }
     p.move = newMoveState(best);
