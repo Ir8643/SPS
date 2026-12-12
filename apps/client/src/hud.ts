@@ -136,6 +136,13 @@ export class Hud {
     this.zoneEl.hidden = !html;
   }
 
+  private kcEl = $<HTMLDivElement>("#killcam");
+  killcam(html: string, on: boolean) {
+    this.kcEl.innerHTML = html;
+    this.kcEl.hidden = !on;
+    document.body.classList.toggle("killcam", on);
+  }
+
   streak(text: string) {
     if (text === this.streakText) return;
     this.streakText = text;

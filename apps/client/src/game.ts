@@ -22,6 +22,7 @@ import { tickCamo } from "./camo.ts";
 import { TOUCH, TouchControls } from "./touch.ts";
 
 /** Test hook: `?autotest` accepts input without pointer lock (headless browsers). */
+const KILLCAM_SECONDS = 2.6;
 const FORCE_LOCK = new URLSearchParams(location.search).has("autotest");
 
 /** Remote players are drawn this many ticks in the past (100 ms). */
@@ -188,6 +189,7 @@ export class Game {
       if (e.code === "KeyG") this.lethalPressed = true;
       if (e.code === "KeyQ") this.tacticalPressed = true;
       if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
+      if (this.killcam && (e.code === "Space" || e.code === "KeyF")) this.stopKillcam();
       if (e.code === "Space" || e.code === "KeyC") e.preventDefault();
     });
     on("keyup", (e) => {
@@ -316,7 +318,7 @@ export class Game {
     else this.tickOffset += (sample - this.tickOffset) * 0.05;
 
     this.snaps.push({ tick: m.tick, players: new Map(m.players.map((p) => [p.id, p])) });
-    while (this.snaps.length > 40) this.snaps.shift();
+    while (this.snaps.length > 160) this.snaps.shift();
     this.latest = m.players;
     this.teamScore = m.teamScore;
     this.timeLeft = m.timeLeft;
@@ -424,6 +426,7 @@ export class Game {
           const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : "+100";
           this.hud.popup(e.headshot ? `${pts} HEADSHOT` : pts);
         }
+        if (e.victim === this.myId && e.killer !== this.myId && this.settings.killcam !== false) this.startKillcam(e.killer);
         if (e.victim === this.myId) this.hud.killedBy(this.playerName(e.killer), sourceName(e.weapon), e.killer !== this.myId ? this.cards.get(e.killer) ?? "dawn" : null);
         break;
       }
@@ -665,7 +668,20 @@ export class Game {
     if (Math.abs(this.camera.fov - vfov) > 0.01) { this.camera.fov += (vfov - this.camera.fov) * Math.min(1, dt * 20); this.camera.updateProjectionMatrix(); }
 
     this.particles?.update(dt);
-    this.renderRemotes(dt);
+    const kc = this.killcam;
+    if (kc && (this.alive || kc.t >= kc.end)) this.stopKillcam();
+    if (this.killcam) {
+      const k = this.killcam;
+      k.t += dt * TICK_RATE;
+      this.renderRemotes(dt, k.t, true);
+      const kp = this.sampleAt(k.killer, k.t);
+      const kav = this.avatars.get(k.killer);
+      if (kav) kav.root.visible = false;
+      if (kp) {
+        this.camera.position.set(kp.pos.x, kp.pos.y + (kp.crouch || kp.slide ? PLAYER.crouchEyeHeight : PLAYER.eyeHeight), kp.pos.z);
+        this.camera.rotation.set(kp.pitch, kp.yaw, 0);
+      }
+    } else this.renderRemotes(dt);
     this.worldFx.update(this.world, dt);
 
     for (let i = this.fx.length - 1; i >= 0; i--) {
@@ -675,11 +691,14 @@ export class Game {
       if (f.life <= 0) { this.scene.remove(f.obj); this.fx.splice(i, 1); }
     }
 
+    const kcp = this.killcam ? this.sampleAt(this.killcam.killer, this.killcam.t) : null;
     const scoped = (w.cls === "sniper" || w.cls === "dmr") && this.weapon.ads > 0.95 && this.alive;
-    this.viewmodel.setWeapon(w.id, this.settings.camos?.[w.id]);
+    if (kcp) this.viewmodel.setWeapon(kcp.weapon);
+    else this.viewmodel.setWeapon(w.id, this.settings.camos?.[w.id]);
     tickCamo(dt);
     this.viewmodel.update(dt, this.weapon.ads, this.bob, speed, this.weapon.reload > 0, this.move.sprinting, this.weapon.swap, mt);
-    this.viewmodel.root.visible = this.alive && !scoped;
+    this.viewmodel.root.visible = (this.alive && !scoped) || !!kcp;
+    if (kcp) this.viewmodel.update(0, kcp.ads ? 1 : 0, 0, 0, false, false, 0, 0);
 
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
@@ -725,8 +744,45 @@ export class Game {
     this.hud.update(dt);
   }
 
-  private renderRemotes(dt: number) {
-    const rt = this.renderTick();
+  /** Killcam: replay the last moments from the killer's eyes while waiting to respawn. */
+  private killcam: { killer: string; t: number; end: number } | null = null;
+
+  private startKillcam(killer: string) {
+    const last = this.snaps[this.snaps.length - 1];
+    if (!last || !last.players.has(killer)) return;
+    const first = this.snaps[0]!.tick;
+    this.killcam = { killer, t: Math.max(first, last.tick - KILLCAM_SECONDS * TICK_RATE), end: last.tick + 4 };
+    this.hud.killcam(`<b>KILLCAM</b> &middot; ${esc(this.playerName(killer))}`, true);
+  }
+
+  private stopKillcam() {
+    if (!this.killcam) return;
+    const killer = this.avatars.get(this.killcam.killer);
+    if (killer) killer.root.visible = true;
+    this.killcam = null;
+    this.hud.killcam("", false);
+  }
+
+  /** A player's interpolated state at a (fractional) server tick. */
+  private sampleAt(id: string, tick: number): NetPlayer | null {
+    let a: Snap | undefined, b: Snap | undefined;
+    for (let i = this.snaps.length - 1; i >= 0; i--) {
+      const s = this.snaps[i]!;
+      if (s.tick <= tick) { a = s; b = this.snaps[i + 1]; break; }
+    }
+    a ??= this.snaps[0];
+    const pa = a?.players.get(id);
+    if (!a || !pa) return null;
+    const pb = b?.players.get(id) ?? pa;
+    const t = b ? Math.max(0, Math.min(1, (tick - a.tick) / (b.tick - a.tick))) : 0;
+    return {
+      ...pb,
+      pos: { x: pa.pos.x + (pb.pos.x - pa.pos.x) * t, y: pa.pos.y + (pb.pos.y - pa.pos.y) * t, z: pa.pos.z + (pb.pos.z - pa.pos.z) * t },
+      yaw: angleLerp(pa.yaw, pb.yaw, t), pitch: pa.pitch + (pb.pitch - pa.pitch) * t,
+    };
+  }
+
+  private renderRemotes(dt: number, rt = this.renderTick(), includeSelf = false) {
     let a: Snap | undefined, b: Snap | undefined;
     for (let i = this.snaps.length - 1; i >= 0; i--) {
       const s = this.snaps[i]!;
@@ -737,7 +793,7 @@ export class Game {
     const t = b ? Math.max(0, Math.min(1, (rt - a.tick) / (b.tick - a.tick))) : 0;
     const seen = new Set<string>();
     for (const pa of a.players.values()) {
-      if (pa.id === this.myId) continue;
+      if (pa.id === this.myId && !includeSelf) continue;
       const pb = b?.players.get(pa.id) ?? pa;
       seen.add(pa.id);
       const color = this.colorFor(pa);
