@@ -1,13 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
 import {
-  BARREL, GEAR, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
+  BARREL, GEAR, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
   GUN_GAME_LADDER, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
   type ClientMessage, type GameEvent, type GameMap, type LobbyState, type MapId, type MatchResult, type ModeId,
-  type NetPlayer, type Phase, type PlayerInput, type ServerMessage, type Target, type Vec3, type WeaponId,
+  WEAPONS, type NetPlayer, type Phase, type PlayerInput, type ServerMessage, type Target, type Vec3, type WeaponId,
 } from "@sps/shared";
 import { botName, botThink, newBrain } from "./bots.ts";
 import { newPlayer, type Player } from "./player.ts";
@@ -174,6 +174,7 @@ export class Match extends DurableObject<Env> {
           p.loadout = [msg.primary, msg.secondary];
           if (msg.lethal && LETHAL_IDS.includes(msg.lethal)) p.lethal = msg.lethal;
           if (msg.tactical && TACTICAL_IDS.includes(msg.tactical)) p.tactical = msg.tactical;
+          if (Array.isArray(msg.perks)) { p.perks = validPerks(msg.perks.map(String)); p.mods = perkMods(p.perks); }
           if (this.phase === "lobby" || !p.alive) this.equip(p);
         }
         break;
@@ -276,13 +277,14 @@ export class Match extends DurableObject<Env> {
     p.move.pos.y += 0.01;
     p.hp = PLAYER.maxHealth;
     p.alive = true;
-    p.lethalN = 1;
-    p.tacticalN = 2;
+    p.lethalN = 1 + p.mods.extraGear;
+    p.tacticalN = 2 + p.mods.extraGear;
     p.stunUntil = 0;
     p.protectedUntil = this.now + PLAYER.spawnProtection;
     const keepLevel = p.weapon;
     if (this.mode === "gungame" || this.mode === "teamgungame") this.equip(p);
     else p.weapon = newWeaponState(p.loadout);
+    p.weapon.reserve = p.weapon.reserve.map((r) => Math.round(r * p.mods.reserveMult)) as [number, number];
     void keepLevel;
   }
 
@@ -342,8 +344,8 @@ export class Match extends DurableObject<Env> {
       }
       for (const input of batch) this.simulate(p, input, frozen);
 
-      if (p.alive && now - p.lastDamageAt > PLAYER.regenDelay && p.hp < PLAYER.maxHealth) {
-        p.hp = Math.min(PLAYER.maxHealth, p.hp + PLAYER.regenPerSecond * TICK_SECONDS);
+      if (p.alive && now - p.lastDamageAt > p.mods.regenDelay && p.hp < PLAYER.maxHealth) {
+        p.hp = Math.min(PLAYER.maxHealth, p.hp + p.mods.regenRate * TICK_SECONDS);
       }
     }
 
@@ -372,7 +374,7 @@ export class Match extends DurableObject<Env> {
     const canMove = p.alive && !frozen;
     const stunned = p.stunUntil > this.now;
     p.move = stepMovement(p.move, input, TICK_SECONDS, {
-      boxes: this.map.boxes, speedMult: w.moveMult * (stunned ? STUN_SLOW : 1), ads: p.weapon.ads > 0.5, canMove,
+      boxes: this.map.boxes, speedMult: w.moveMult * p.mods.speedMult * (stunned ? STUN_SLOW : 1), ads: p.weapon.ads > 0.5, canMove,
     });
     if (canMove) {
       if (input.lethal && !p.prevLethal && p.lethalN > 0) { p.lethalN--; this.throwGear(p, input, p.lethal); }
@@ -380,7 +382,7 @@ export class Match extends DurableObject<Env> {
     }
     p.prevLethal = input.lethal;
     p.prevTactical = input.tactical;
-    const res = stepWeapon(p.weapon, input, TICK_SECONDS, p.move.sprinting, canMove && p.move.mantle < 0);
+    const res = stepWeapon(p.weapon, input, TICK_SECONDS, p.move.sprinting, canMove && p.move.mantle < 0, p.mods);
     if (res.shots > 0) {
       p.protectedUntil = 0;
       for (const idx of res.shotIndices) this.fire(p, input, idx);
@@ -412,7 +414,7 @@ export class Match extends DurableObject<Env> {
     const damage = new Map<string, { dmg: number; head: boolean; zone: string }>();
     let tracerTo: Vec3 | null = null;
     for (let i = 0; i < pellets; i++) {
-      const [dy, dp] = spreadOffset(w, p.weapon.ads, seed, i, moving);
+      const [dy, dp] = spreadOffset(w, p.weapon.ads, seed, i, moving, p.mods.hipSpreadMult);
       const dir = lookDir(input.yaw + dy, input.pitch + dp);
       const hit = traceShot(eye, dir, targets, this.map.boxes, 250);
       tracerTo ??= hit.point;
@@ -481,11 +483,15 @@ export class Match extends DurableObject<Env> {
   private damage(by: Player, victim: Player, amount: number, zone: string, wid: KillSource) {
     if (!victim.alive || this.phase !== "playing") return;
     if (victim.protectedUntil > this.now && victim !== by) return;
-    const dmg = Math.round(amount);
+    const environmental = !(wid in WEAPONS) || wid === "burnout";
+    const dmg = amount * (environmental ? victim.mods.explosiveMult : 1);
+    if (dmg <= 0) { victim.lastDamageAt = this.now; return; }
     victim.hp -= dmg;
     victim.lastDamageAt = this.now;
     const kill = victim.hp <= 0;
-    this.events.push({ e: "hit", by: by.id, target: victim.id, zone, dmg, kill });
+    // Hazard zones tick every frame; only report those hits a few times a second.
+    const zoneTick = wid === "fire" || wid === "shock";
+    if (!zoneTick || kill || this.tick % 15 === 0) this.events.push({ e: "hit", by: by.id, target: victim.id, zone, dmg: Math.round(dmg), kill });
     if (!kill) return;
     victim.hp = 0;
     victim.alive = false;
@@ -498,6 +504,11 @@ export class Match extends DurableObject<Env> {
       return;
     }
     by.kills++;
+    if (by.mods.resupply) {
+      const s = by.weapon.slot;
+      by.weapon.ammo[s] = weapon(by.weapon.loadout[s] ?? by.weapon.loadout[0]).mag;
+      by.lethalN = Math.max(by.lethalN, 1);
+    }
     switch (this.mode) {
       case "tdm":
         this.teamScore[by.team as 0 | 1]++;
@@ -553,7 +564,7 @@ export class Match extends DurableObject<Env> {
         if (pr.arm > 0) pr.arm -= TICK_SECONDS;
         else if (!pr.triggered) {
           for (const v of this.players.values()) {
-            if (!v.alive || v === owner || (this.teams && v.team === pr.team)) continue;
+            if (!v.alive || v === owner || v.mods.ghost || (this.teams && v.team === pr.team)) continue;
             if (dist(v.move.pos, pr.pos) < g.trap.triggerRadius) { pr.triggered = true; pr.fuse = g.fuse; break; }
           }
         }
@@ -587,7 +598,7 @@ export class Match extends DurableObject<Env> {
         const d = dist(c, at);
         if (d > g.stun.radius || !lineOfSight(at, c, this.map.boxes)) continue;
         const k = v === owner ? 0.4 : 1 - (d / g.stun.radius) * 0.5;
-        v.stunUntil = Math.max(v.stunUntil, this.now + g.stun.seconds * k);
+        v.stunUntil = Math.max(v.stunUntil, this.now + g.stun.seconds * k * v.mods.stunMult);
         if (g.stun.damage > 0 && v !== owner) this.damage(owner, v, g.stun.damage, "chest", pr.gear);
       }
     }

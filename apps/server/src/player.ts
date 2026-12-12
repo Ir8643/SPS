@@ -1,6 +1,6 @@
 import {
   PLAYER, emptyInput, newMoveState, newWeaponState,
-  type LethalId, type MoveState, type PlayerInput, type TacticalId, type WeaponId, type WeaponState,
+  DEFAULT_PERKS, perkMods, type LethalId, type PerkId, type PerkMods, type MoveState, type PlayerInput, type TacticalId, type WeaponId, type WeaponState,
 } from "@sps/shared";
 import type { BotBrain } from "./bots.ts";
 
@@ -16,6 +16,8 @@ export interface Player {
   weapon: WeaponState;
   loadout: [WeaponId, WeaponId];
   lethal: LethalId;
+  perks: PerkId[];
+  mods: PerkMods;
   tactical: TacticalId;
   lethalN: number;
   tacticalN: number;
@@ -43,7 +45,7 @@ export function newPlayer(id: string, name: string, team: number, ws: WebSocket 
   return {
     id, name, team, ready: !!bot, bot, ws, userId: null,
     move: newMoveState({ x: 0, y: 0, z: 0 }), weapon: newWeaponState(loadout), loadout,
-    lethal: "shard", tactical: "fog", lethalN: 0, tacticalN: 0, stunUntil: 0, prevLethal: false, prevTactical: false,
+    perks: [...DEFAULT_PERKS], mods: perkMods(DEFAULT_PERKS), lethal: "shard", tactical: "fog", lethalN: 0, tacticalN: 0, stunUntil: 0, prevLethal: false, prevTactical: false,
     inputs: [], lastInput: emptyInput(0), ack: 0,
     hp: PLAYER.maxHealth, alive: false, respawnAt: 0, lastDamageAt: 0, protectedUntil: 0,
     kills: 0, deaths: 0, score: 0, level: 0, ping: 0, joinedAt: now,

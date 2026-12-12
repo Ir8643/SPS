@@ -121,8 +121,8 @@ export function damageAt(w: Weapon, distance: number): number {
 }
 
 /** Deterministic spread offset (yaw, pitch) for a shot/pellet. */
-export function spreadOffset(w: Weapon, ads: number, seq: number, pellet: number, moving: boolean): [number, number] {
-  const cone = (w.hipSpread + (w.adsSpread - w.hipSpread) * ads) * (moving && ads < 0.5 ? 1.4 : 1);
+export function spreadOffset(w: Weapon, ads: number, seq: number, pellet: number, moving: boolean, hipMult = 1): [number, number] {
+  const cone = (w.hipSpread * hipMult + (w.adsSpread - w.hipSpread * hipMult) * ads) * (moving && ads < 0.5 ? 1.4 : 1);
   const r = cone * Math.sqrt(hash01(seq, pellet * 2 + 1));
   const a = hash01(seq, pellet * 2 + 2) * Math.PI * 2;
   return [Math.cos(a) * r, Math.sin(a) * r];
