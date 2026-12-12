@@ -13,6 +13,8 @@ import type { Settings } from "./settings.ts";
 import { Avatar, FFA_ENEMY, TEAM_COLORS, addLights, buildMap, buildProps } from "./world.ts";
 import { loadAssets } from "./assets.ts";
 import { WorldFx } from "./worldfx.ts";
+import { Radar } from "./radar.ts";
+import { announcer } from "./announcer.ts";
 import { ViewModel } from "./viewmodel.ts";
 
 /** Test hook: `?autotest` accepts input without pointer lock (headless browsers). */
@@ -91,6 +93,17 @@ export class Game {
   private stun = 0;
   private gearSelf: Pick<SelfState, "lethal" | "tactical"> | null = null;
   private mods: PerkMods;
+  private radar: Radar;
+  private plates = document.querySelector("#nameplates") as HTMLDivElement;
+  private plateEls = new Map<string, HTMLDivElement>();
+  private streak = 0;
+  private multi = 0;
+  private lastKillAt = -99;
+  private lastKiller: string | null = null;
+  private anyKill = false;
+  private lead = 0;
+  private saidLastKill = false;
+  private lastPhase: Phase = "countdown";
   private lethalPressed = false;
   private tacticalPressed = false;
 
@@ -118,6 +131,8 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 400);
     this.camera.rotation.order = "YXZ";
     this.scene.add(buildMap(this.map));
+    this.radar = new Radar(this.map);
+    this.hud.root.appendChild(this.radar.canvas);
     this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId));
     this.scene.add(this.worldFx.root);
     void loadAssets().then(() => {
@@ -334,6 +349,12 @@ export class Game {
         const color = (id: string) => (this.colorFor(this.latest.find((p) => p.id === id) ?? ({ team: 0, id } as NetPlayer)) === TEAM_COLORS[0] ? "ally" : "enemy");
         const tags = `${e.headshot ? ' <span class="tag">HEADSHOT</span>' : ""}${e.trick && this.mode === "slipstream" ? ' <span class="tag">x2</span>' : ""}`;
         this.hud.killfeed(`<b class="${color(e.killer)}">${esc(this.playerName(e.killer))}</b> <span class="weap">[${esc(sourceName(e.weapon))}]</span> <b class="${color(e.victim)}">${esc(this.playerName(e.victim))}</b>${tags}`);
+        if (!this.anyKill && e.killer !== e.victim) {
+          this.anyKill = true;
+          if (e.killer === this.myId) announcer.say("firstblood");
+        }
+        if (e.victim === this.myId) { this.streak = 0; this.multi = 0; this.lastKiller = e.killer !== this.myId ? e.killer : null; }
+        if (e.killer === this.myId && e.victim !== this.myId) this.onMyKill(e.victim, e.headshot);
         if (e.killer === this.myId && e.victim !== this.myId) {
           this.sfx.kill();
           const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : "+100";
@@ -365,6 +386,66 @@ export class Game {
         this.hud.killfeed(`<span class="weap">${esc(e.text)}</span>`);
         break;
     }
+  }
+
+  private onMyKill(victim: string, headshot: boolean) {
+    const t = performance.now() / 1000;
+    this.multi = t - this.lastKillAt < 4 ? this.multi + 1 : 1;
+    this.lastKillAt = t;
+    this.streak++;
+    if (this.multi === 2) { this.hud.medal("Double Down"); announcer.say("double"); }
+    else if (this.multi === 3) { this.hud.medal("Triple Threat"); announcer.say("triple"); }
+    else if (this.multi >= 4) { this.hud.medal("Wipeout", `${this.multi} quick kills`); announcer.say("multi"); }
+    else if (this.streak === 3 || this.streak === 5 || this.streak === 7 || this.streak === 10) {
+      const name = { 3: "On a Roll", 5: "Heatwave", 7: "Untouchable", 10: "Legend" }[this.streak as 3 | 5 | 7 | 10];
+      this.hud.medal(name, `${this.streak} kill streak`);
+      announcer.say(this.streak >= 7 ? "streak7" : this.streak >= 5 ? "streak5" : "streak3");
+    } else if (victim === this.lastKiller) { this.hud.medal("Payback"); announcer.say("revenge"); this.lastKiller = null; }
+    else if (headshot && Math.random() < 0.35) announcer.say("headshot");
+  }
+
+  /** Lead changes and match point, for the announcer. */
+  private trackScore() {
+    if (!MODES[this.mode].teams || this.phase !== "playing") return;
+    const me = this.teamOf(this.myId) as 0 | 1;
+    const ours = this.teamScore[me], theirs = this.teamScore[(1 - me) as 0 | 1];
+    const lead = Math.sign(ours - theirs);
+    if (lead > 0 && this.lead <= 0 && ours > 0) announcer.say("lead");
+    if (lead < 0 && this.lead > 0) announcer.say("lost");
+    this.lead = lead;
+    if (!this.saidLastKill && ours === MODES[this.mode].scoreLimit - 1) { this.saidLastKill = true; announcer.say("lastkill"); }
+  }
+
+  /** Names over teammates, and over an enemy under your crosshair. */
+  private nameplates() {
+    const seen = new Set<string>();
+    const eye = this.camera.position;
+    const look = lookDir(this.yaw, this.pitch);
+    const meTeam = this.teamOf(this.myId);
+    const teams = MODES[this.mode].teams;
+    for (const p of this.latest) {
+      if (p.id === this.myId || !p.alive) continue;
+      const head = new THREE.Vector3(p.pos.x, p.pos.y + 2.05, p.pos.z);
+      const d = head.distanceTo(eye);
+      const ally = teams && p.team === meTeam;
+      let show = ally && d < 70;
+      if (!ally && d < 80) {
+        const to = head.clone().sub(eye).normalize();
+        const ang = Math.acos(Math.max(-1, Math.min(1, to.x * look.x + to.y * look.y + to.z * look.z)));
+        show = ang < Math.max(0.025, 0.6 / d) && rayWorld({ x: eye.x, y: eye.y, z: eye.z }, { x: to.x, y: to.y, z: to.z }, this.map.boxes, d) >= d - 0.6;
+      }
+      if (!show) continue;
+      const sp = head.clone().project(this.camera);
+      if (sp.z > 1 || Math.abs(sp.x) > 1.1 || Math.abs(sp.y) > 1.1) continue;
+      seen.add(p.id);
+      let el = this.plateEls.get(p.id);
+      if (!el) { el = document.createElement("div"); this.plates.appendChild(el); this.plateEls.set(p.id, el); }
+      el.className = ally ? "" : "enemy";
+      el.textContent = this.playerName(p.id);
+      el.style.left = `${((sp.x + 1) / 2) * innerWidth}px`;
+      el.style.top = `${((1 - sp.y) / 2) * innerHeight}px`;
+    }
+    for (const [id, el] of this.plateEls) if (!seen.has(id)) { el.remove(); this.plateEls.delete(id); }
   }
 
   private pan(p: Vec3) {
@@ -502,6 +583,11 @@ export class Game {
     const leader = [...this.latest].sort((a, b) => b.level - a.level)[0];
     this.hud.vitals(this.alive ? this.hp : 0, this.weapon);
     this.hud.gear(this.gearSelf, this.stun);
+    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, this.teamOf(this.myId), MODES[this.mode].teams);
+    this.nameplates();
+    this.trackScore();
+    if (this.phase === "playing" && this.lastPhase !== "playing") announcer.say("start");
+    this.lastPhase = this.phase;
     this.hud.scoreline(this.mode, me?.team ?? 0, this.teamScore, this.timeLeft, me, leader);
     const moving = speed > 1;
     const hip = w.hipSpread * this.mods.hipSpreadMult;
@@ -558,6 +644,8 @@ export class Game {
     if (this.locked) document.exitPointerLock();
     this.renderer.dispose();
     this.renderer.domElement.remove();
+    this.radar.canvas.remove();
+    for (const el of this.plateEls.values()) el.remove();
   }
 }
 

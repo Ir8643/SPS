@@ -56,6 +56,8 @@ export interface NetPlayer {
   /** Gun Game ladder level. */
   level: number;
   ping: number;
+  /** Fired recently and not hidden by Ghostline: shows on enemy radar. */
+  loud: boolean;
 }
 
 export type GameEvent =

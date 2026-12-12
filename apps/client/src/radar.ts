@@ -1,0 +1,81 @@
+import type { GameMap, NetPlayer } from "@sps/shared";
+
+const SIZE = 168;
+/** Meters shown from the centre to the edge. */
+const RANGE = 32;
+
+/** Rotating radar in the top-left: map outline, teammates, and enemies who just fired. */
+export class Radar {
+  readonly canvas = document.createElement("canvas");
+  private ctx: CanvasRenderingContext2D;
+  private base: HTMLCanvasElement;
+  private scale: number;
+
+  constructor(private map: GameMap) {
+    this.canvas.id = "radar";
+    this.canvas.width = this.canvas.height = SIZE * devicePixelRatio;
+    this.canvas.style.width = this.canvas.style.height = `${SIZE}px`;
+    this.ctx = this.canvas.getContext("2d")!;
+    // Pre-draw the whole map top-down at a fixed scale.
+    this.scale = (SIZE * devicePixelRatio) / (RANGE * 2);
+    const px = Math.ceil(map.half * 2 * this.scale) + 4;
+    this.base = document.createElement("canvas");
+    this.base.width = this.base.height = px;
+    const g = this.base.getContext("2d")!;
+    g.fillStyle = "rgba(20, 26, 34, 0.75)";
+    g.fillRect(0, 0, px, px);
+    const toPx = (v: number) => (v + map.half) * this.scale + 2;
+    for (const b of map.boxes) {
+      const h = b.max.y - b.min.y;
+      if (b.min.y > 3 || h < 0.25) continue;
+      g.fillStyle = h > 2.2 ? "rgba(190, 200, 215, 0.75)" : "rgba(150, 160, 175, 0.45)";
+      g.fillRect(toPx(b.min.x), toPx(b.min.z), (b.max.x - b.min.x) * this.scale, (b.max.z - b.min.z) * this.scale);
+    }
+    for (const z of map.zones ?? []) {
+      g.fillStyle = z.kind === "fire" ? "rgba(255, 110, 40, 0.6)" : "rgba(90, 200, 255, 0.6)";
+      g.fillRect(toPx(z.min.x), toPx(z.min.z), (z.max.x - z.min.x) * this.scale, (z.max.z - z.min.z) * this.scale);
+    }
+  }
+
+  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean) {
+    const c = this.ctx, S = SIZE * devicePixelRatio, k = this.scale;
+    c.clearRect(0, 0, S, S);
+    c.save();
+    c.beginPath();
+    c.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2);
+    c.clip();
+    c.fillStyle = "rgba(10, 14, 20, 0.6)";
+    c.fillRect(0, 0, S, S);
+    // World -> radar: centre on me, rotate so my facing is up.
+    c.translate(S / 2, S / 2);
+    c.rotate(me.yaw);
+    c.translate(-(me.x + this.map.half) * k - 2, -(me.z + this.map.half) * k - 2);
+    c.drawImage(this.base, 0, 0);
+    const dot = (x: number, z: number, color: string, r: number) => {
+      c.fillStyle = color;
+      c.beginPath();
+      c.arc((x + this.map.half) * k + 2, (z + this.map.half) * k + 2, r * devicePixelRatio, 0, Math.PI * 2);
+      c.fill();
+    };
+    for (const p of players) {
+      if (p.id === myId || !p.alive) continue;
+      const ally = teams && p.team === myTeam;
+      if (ally) dot(p.pos.x, p.pos.z, "#60a5fa", 4);
+      else if (p.loud) dot(p.pos.x, p.pos.z, "#f87171", 4.5);
+    }
+    c.restore();
+    // Me: an arrow pointing up.
+    c.fillStyle = "#facc15";
+    c.beginPath();
+    c.moveTo(S / 2, S / 2 - 7 * devicePixelRatio);
+    c.lineTo(S / 2 - 5 * devicePixelRatio, S / 2 + 5 * devicePixelRatio);
+    c.lineTo(S / 2 + 5 * devicePixelRatio, S / 2 + 5 * devicePixelRatio);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = "rgba(255,255,255,0.35)";
+    c.lineWidth = 2 * devicePixelRatio;
+    c.beginPath();
+    c.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2);
+    c.stroke();
+  }
+}
