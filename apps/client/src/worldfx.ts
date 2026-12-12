@@ -19,7 +19,7 @@ function softTexture(): THREE.Texture {
 }
 
 interface Cloud { group: THREE.Group; puffs: THREE.Sprite[]; seen: boolean }
-interface GearMesh { obj: THREE.Object3D; light?: THREE.PointLight; seen: boolean; gear: GearId }
+interface GearMesh { obj: THREE.Object3D; led?: THREE.Object3D; seen: boolean; gear: GearId }
 
 /** Draws thrown gear, smoke screens, hazard zones and blown-up barrels. */
 export class WorldFx {
@@ -27,11 +27,11 @@ export class WorldFx {
   private gear = new Map<number, GearMesh>();
   private clouds = new Map<string, Cloud>();
   private soft = softTexture();
-  private zoneFx: Array<{ obj: THREE.Object3D; kind: "fire" | "shock"; light: THREE.PointLight; seed: number }> = [];
+  private zoneFx: Array<{ obj: THREE.Object3D; kind: "fire" | "shock"; light: THREE.PointLight | null; seed: number }> = [];
   private props: THREE.Object3D | null = null;
   private t = 0;
 
-  constructor(map: GameMap, private myTeamOf: () => number) {
+  constructor(map: GameMap, private myTeamOf: () => number, lights = true) {
     for (const z of map.zones ?? []) {
       const w = z.max.x - z.min.x, d = z.max.z - z.min.z;
       const color = z.kind === "fire" ? 0xff6a1a : 0x5ad1ff;
@@ -57,9 +57,8 @@ export class WorldFx {
         rail.position.copy(plane.position).setY(0.06);
         group.add(rail);
       }
-      const light = new THREE.PointLight(color, 4, z.kind === "fire" ? 9 : 6);
-      light.position.copy(plane.position).setY(1);
-      group.add(light);
+      const light = lights ? new THREE.PointLight(color, 4, z.kind === "fire" ? 9 : 6) : null;
+      if (light) { light.position.copy(plane.position).setY(1); group.add(light); }
       this.root.add(group);
       this.zoneFx.push({ obj: group, kind: z.kind, light, seed: Math.random() * 10 });
     }
@@ -71,17 +70,15 @@ export class WorldFx {
     const def = GEAR[g];
     const group = new THREE.Group();
     const dark = new THREE.MeshStandardMaterial({ color: 0x2f3a2a, roughness: 0.6, metalness: 0.4 });
-    let light: THREE.PointLight | undefined;
+    let led: THREE.Object3D | undefined;
     if (def.trap) {
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.07, 16), new THREE.MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.6, roughness: 0.4 }));
       group.add(disc);
       const color = team === this.myTeamOf() ? TEAM[0]! : TEAM[1]!;
-      const led = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshBasicMaterial({ color }));
-      led.position.y = 0.05;
+      // A blinking LED instead of a real light: adding lights mid-match recompiles shaders (a hitch on phones).
+      led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+      led.position.y = 0.06;
       group.add(led);
-      light = new THREE.PointLight(color, 0, 3);
-      light.position.y = 0.2;
-      group.add(light);
       if (g === "tesla") {
         const coil = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 6, 16), new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.9, roughness: 0.3 }));
         coil.rotation.x = Math.PI / 2;
@@ -94,17 +91,18 @@ export class WorldFx {
     } else if (g === "limpet") {
       const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 12), new THREE.MeshStandardMaterial({ color: 0x5b2a2a, roughness: 0.5 }));
       group.add(puck);
-      light = new THREE.PointLight(0xff3030, 1.5, 2.5);
-      group.add(light);
+      led = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3030, toneMapped: false }));
+      led.position.y = 0.04;
+      group.add(led);
     } else {
       group.add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), dark));
     }
     group.traverse((o) => { o.castShadow = true; });
     this.root.add(group);
-    return { obj: group, light, seen: true, gear: g };
+    return { obj: group, led, seen: true, gear: g };
   }
 
-  private zoneMesh: { group: THREE.Group; wall: THREE.MeshBasicMaterial; ring: THREE.MeshBasicMaterial; light: THREE.PointLight } | null = null;
+  private zoneMesh: { group: THREE.Group; wall: THREE.MeshBasicMaterial; ring: THREE.MeshBasicMaterial } | null = null;
 
   /** The Hotzone: a glowing translucent column tinted by who holds it. */
   private updateZone(z: WorldState["zone"], dt: number) {
@@ -120,11 +118,9 @@ export class WorldFx {
       const disc = new THREE.Mesh(new THREE.RingGeometry(z.r - 0.18, z.r, 64), ring);
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.05;
-      const light = new THREE.PointLight(0xffffff, 6, z.r * 3);
-      light.position.y = 1.5;
-      group.add(cyl, disc, light);
+      group.add(cyl, disc);
       this.root.add(group);
-      this.zoneMesh = { group, wall, ring, light };
+      this.zoneMesh = { group, wall, ring };
     }
     const zm = this.zoneMesh;
     zm.group.visible = true;
@@ -135,7 +131,6 @@ export class WorldFx {
     const color = z.owner === 2 ? 0xfacc15 : z.owner === -1 ? 0xffffff : z.owner === mine ? 0x3b82f6 : 0xef4444;
     zm.wall.color.setHex(color);
     zm.ring.color.setHex(color);
-    zm.light.color.setHex(color);
     zm.wall.opacity = 0.14 + Math.sin(this.t * 3) * 0.05;
     const wall = zm.group.getObjectByName("wall");
     if (wall) wall.rotation.y += dt * 0.3;
@@ -145,7 +140,7 @@ export class WorldFx {
     this.t += dt;
     for (const z of this.zoneFx) {
       const f = z.kind === "fire" ? 3 + Math.sin(this.t * 13 + z.seed) * 0.8 + Math.random() * 0.8 : Math.random() < 0.15 ? 6 : 1.5;
-      z.light.intensity = f;
+      if (z.light) z.light.intensity = f;
       if (z.kind === "fire") {
         z.obj.children.forEach((c) => {
           if (!(c instanceof THREE.Sprite)) return;
@@ -167,7 +162,7 @@ export class WorldFx {
       // Ease toward the server position (20 Hz) so flight looks smooth.
       m.obj.position.lerp(new THREE.Vector3(g.p[0], g.p[1], g.p[2]), m.obj.position.lengthSq() === 0 ? 1 : Math.min(1, dt * 18));
       if (!GEAR[g.g].trap) m.obj.rotation.x += dt * 8;
-      if (m.light && GEAR[g.g].trap) m.light.intensity = g.armed && Math.sin(this.t * 8) > 0.6 ? 2 : 0;
+      if (m.led) m.led.visible = GEAR[g.g].trap ? g.armed && Math.sin(this.t * 8) > 0.2 : Math.sin(this.t * 14) > 0;
     }
     for (const [id, m] of this.gear) if (!m.seen) { this.root.remove(m.obj); this.gear.delete(id); }
 

@@ -56,7 +56,7 @@ export class TouchControls {
       b.className = `t-btn t-${def.id}`;
       b.textContent = def.label;
       const s = def.size ?? 56;
-      Object.assign(b.style, { right: `${def.x - s / 2 + 14}px`, bottom: `${def.y - s / 2 + 14}px`, width: `${s}px`, height: `${s}px` });
+      Object.assign(b.style, { right: `calc(${def.x - s / 2 + 14}px + var(--sr))`, bottom: `calc(${def.y - s / 2 + 14}px + var(--sb))`, width: `${s}px`, height: `${s}px` });
       b.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -123,6 +123,22 @@ export class TouchControls {
     this.lookDY += e.clientY - l.y;
     l.x = e.clientX;
     l.y = e.clientY;
+  }
+
+  private counts = "";
+  /** Show how many grenades and tacticals are left on their buttons. */
+  setCounts(lethal: number, tactical: number) {
+    const key = `${lethal}/${tactical}`;
+    if (key === this.counts) return;
+    this.counts = key;
+    for (const [id, n] of [["lethal", lethal], ["tactical", tactical]] as const) {
+      const b = this.root.querySelector<HTMLElement>(`.t-${id}`);
+      if (!b) continue;
+      let badge = b.querySelector<HTMLElement>(".n");
+      if (!badge) { badge = document.createElement("span"); badge.className = "n"; b.appendChild(badge); }
+      badge.textContent = String(n);
+      b.classList.toggle("empty", n === 0);
+    }
   }
 
   get sprint() { return this.knob.classList.contains("sprint") && this.moveY > 0.5; }

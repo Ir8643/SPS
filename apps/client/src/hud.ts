@@ -34,7 +34,7 @@ export class Hud {
   private dmgT = 0;
   private centerT = 0;
 
-  show(v: boolean) { this.root.style.display = v ? "block" : "none"; }
+  show(v: boolean) { this.root.style.display = v ? "block" : "none"; document.body.classList.toggle("ingame", v); }
 
   vitals(hp: number, ws: WeaponState | null) {
     const pct = (Math.max(0, hp) / PLAYER.maxHealth) * 100;

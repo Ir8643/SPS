@@ -12,10 +12,11 @@ export interface Settings {
   /** Chosen finish per weapon id. */
   camos: Record<string, string>;
   killcam: boolean;
+  quality: "auto" | "low" | "medium" | "high";
 }
 
 const KEY = "sps.settings";
-const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"], announcer: true, camos: {}, killcam: true };
+const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"], announcer: true, camos: {}, killcam: true, quality: "auto" };
 
 export function loadSettings(): Settings {
   try {

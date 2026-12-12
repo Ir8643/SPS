@@ -118,7 +118,7 @@ button.big { padding: 16px; font-size: 18px; }
 .team li img.mini { height: 30px; aspect-ratio: 3 / 1; border-radius: 4px; vertical-align: middle; }
 .team li { align-items: center; }
 #end-progress .xpbar { height: 10px; } #end-progress .unlock { display: flex; gap: 10px; align-items: center; margin-top: 8px; } #end-progress .unlock img { height: 50px; border-radius: 6px; }
-@media (max-width: 820px) { .home-wrap { flex-direction: column; justify-content: flex-start; } .home-left h1 { font-size: 56px; } #menu::after { background: rgba(5,8,12,0.7); } }
+@media (max-width: 820px) and (orientation: portrait) { .home-wrap { flex-direction: column; justify-content: flex-start; } .home-left h1 { font-size: 56px; } #menu::after { background: rgba(5,8,12,0.7); } }
 /* Touch controls */
 #touch { position: fixed; inset: 0; z-index: 6; touch-action: none; user-select: none; -webkit-user-select: none; pointer-events: auto; }
 #touch .t-btn { position: absolute; border-radius: 50%; display: grid; place-items: center; font: 800 11px/1 system-ui; letter-spacing: 0.06em; color: rgba(255,255,255,0.85); background: rgba(15,20,28,0.42); border: 2px solid rgba(255,255,255,0.28); backdrop-filter: blur(2px); touch-action: none; }
@@ -150,3 +150,53 @@ body.touch #health, body.touch #hp { max-width: 30vw; }
 body.killcam #crosshair, body.killcam #radar { opacity: 0; }
 body.killcam #game-canvas { filter: saturate(0.7) contrast(1.1); }
 body.killcam #hud::after { content: ""; position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 160px rgba(0,0,0,0.7); background: repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 3px); }
+
+/* iPhone and iPad: notch-safe HUD, no tap zoom, no text selection callouts */
+:root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+html, body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; touch-action: manipulation; overscroll-behavior: none; }
+body.touch, body.touch * { -webkit-touch-callout: none; }
+body.touch #hud, body.touch #touch { -webkit-user-select: none; user-select: none; }
+body.touch input, body.touch select { font-size: 16px; }
+#radar { left: calc(18px + var(--sl)); top: calc(18px + var(--st)); }
+#vitals { left: calc(24px + var(--sl)); bottom: calc(24px + var(--sb)); }
+#weapon { right: calc(24px + var(--sr)); bottom: calc(24px + var(--sb)); }
+#killfeed { right: calc(16px + var(--sr)); top: calc(14px + var(--st)); }
+body.touch #radar { left: calc(10px + var(--sl)); top: calc(10px + var(--st)); }
+body.touch #vitals { left: calc(14px + var(--sl)); bottom: calc(10px + var(--sb)); }
+body.touch #weapon { bottom: calc(6px + var(--sb)); }
+body.touch #killfeed { font-size: 11px; max-width: 34vw; }
+body.touch #killfeed > div:nth-child(n+4) { display: none; }
+.screen .panel { max-height: calc(100dvh - 16px - var(--st) - var(--sb)); }
+.home-wrap { padding-left: calc(5vw + var(--sl)); padding-right: calc(5vw + var(--sr)); }
+#rotate { display: none; position: fixed; inset: 0; z-index: 50; background: #0b0f14; color: var(--text); align-items: center; justify-content: center; flex-direction: column; gap: 12px; text-align: center; padding: 24px; }
+#rotate .phone { width: 46px; height: 80px; border: 3px solid var(--accent); border-radius: 9px; animation: rot 1.8s ease-in-out infinite; }
+@keyframes rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+@media (orientation: portrait) { body.touch.ingame #rotate { display: flex; } }
+#ios-tip { font-size: 12px; color: var(--muted); }
+@media (max-height: 500px) {
+  .panel { padding: 14px 16px; border-radius: 10px; }
+  .lobby-head h2 { font-size: 18px; }
+  .team { min-height: 0; } .team li { padding: 3px 0; }
+  .cards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .card .bars { display: none; }
+  h3 { margin: 8px 0 4px; }
+}
+@media (max-width: 520px) { .teams { grid-template-columns: 1fr; } .loadout { grid-template-columns: 1fr; } .lobby-head { flex-direction: column; } }
+
+/* Lobby: keep Ready / Start in reach while scrolling the loadout. */
+.lobby-actions { position: sticky; bottom: -28px; z-index: 2; background: var(--panel); padding: 10px 0; margin-bottom: -10px; }
+@media (max-height: 500px) {
+  .lobby-actions { bottom: -14px; }
+  .home-wrap { gap: 16px; padding-top: max(10px, var(--st)); padding-bottom: 10px; align-items: flex-start; }
+  .home-left h1 { font-size: 40px; margin-bottom: 0; }
+  .home-left { gap: 7px; } .home-left button, .home-left input { padding: 8px 12px; }
+  .home-right { width: min(300px, 42vw); } .profile-mini { padding: 10px; }
+  #leaderboard { display: none; }
+}
+/* Touch HUD: ammo sits above health on the left; gear counts live on the gear buttons. */
+body.touch #gear { display: none; }
+body.touch #weapon { left: calc(14px + var(--sl)); right: auto; transform: none; bottom: calc(30px + var(--sb)); text-align: left; }
+body.touch #weapon-name { display: none; }
+body.touch #streak { margin-bottom: 0; }
+#touch .t-btn .n { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: #111; font-size: 11px; display: grid; place-items: center; }
+#touch .t-btn.empty { opacity: 0.35; }

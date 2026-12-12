@@ -42,6 +42,7 @@ export function buildMap(map: GameMap): THREE.Group {
   group.add(ground);
 
   const texCache = new Map<number, THREE.CanvasTexture>();
+  const matCache = new Map<string, THREE.MeshStandardMaterial>();
   for (const b of map.boxes) {
     if (b.kind === "prop") continue;
     const w = b.max.x - b.min.x, h = b.max.y - b.min.y, d = b.max.z - b.min.z;
@@ -57,7 +58,9 @@ export function buildMap(map: GameMap): THREE.Group {
       const [su, sv] = nx > 0.5 ? [d, h] : ny > 0.5 ? [w, d] : [w, h];
       uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
     }
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: b.kind === "container" ? 0.6 : 0.9, metalness: b.kind === "container" ? 0.3 : 0 });
+    const mkey = `${color}|${b.kind}`;
+    let mat = matCache.get(mkey);
+    if (!mat) { mat = new THREE.MeshStandardMaterial({ map: tex, roughness: b.kind === "container" ? 0.6 : 0.9, metalness: b.kind === "container" ? 0.3 : 0 }); matCache.set(mkey, mat); }
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
     mesh.castShadow = true;
@@ -74,6 +77,7 @@ export function buildProps(map: GameMap): THREE.Group {
     const model = propModel(p.id);
     if (!model) continue;
     model.userData.prop = i;
+    if (/ExplodingBarrel|GasTank/.test(p.id)) model.userData.dynamic = true;
     model.position.set(p.x, p.y ?? 0, p.z);
     model.rotation.y = ((p.rot ?? 0) * Math.PI) / 2;
     model.scale.setScalar(propScale(p));

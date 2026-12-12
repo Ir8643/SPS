@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SPS" />
+    <meta name="theme-color" content="#0b0f14" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
     <meta name="description" content="SPS: a fast 3v3 first-person shooter that runs in your browser." />
     <title>SPS</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='none' stroke='%23f97316' stroke-width='3'/><circle cx='16' cy='16' r='3' fill='%23f97316'/></svg>" />
@@ -24,6 +30,7 @@
             <button id="open-settings" class="ghost">Settings</button>
             <button id="open-controls" class="ghost">Controls</button>
           </div>
+          <p id="ios-tip" hidden>Tip: tap Share, then Add to Home Screen, to play full screen.</p>
           <p id="menu-error" class="error"></p>
         </div>
         <div class="home-right">
@@ -80,7 +87,7 @@
         <h3>Loadout</h3>
         <div id="loadout-note" class="muted"></div>
         <div class="loadout"><div id="primaries" class="cards"></div><div id="secondaries" class="cards"></div><div id="gearcards" class="cards"></div><div id="camos"></div><div id="perkcards" class="cards"></div></div>
-        <div class="row end">
+        <div class="row end lobby-actions">
           <button id="leave" class="ghost">Leave</button>
           <button id="ready">Ready</button>
           <button id="start" class="primary host-only">Start match</button>
@@ -104,6 +111,8 @@
         <label>Mouse sensitivity <span id="sens-val"></span><input id="sens" type="range" min="0.1" max="4" step="0.05" /></label>
         <label>Field of view <span id="fov-val"></span><input id="fov" type="range" min="70" max="120" step="1" /></label>
         <label>Volume <span id="vol-val"></span><input id="vol" type="range" min="0" max="1" step="0.05" /></label>
+        <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="low">Low (phones)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        <p id="quality-note" class="muted" hidden>Graphics changes apply from the next match.</p>
         <label class="check"><input id="announcer" type="checkbox" /> Announcer voice</label>
         <label class="check"><input id="killcam-opt" type="checkbox" /> Killcam</label>
         <label>Fake network lag (testing) <span id="lag-val"></span><input id="lag" type="range" min="0" max="300" step="10" value="0" /></label>
@@ -142,6 +151,8 @@
     </div>
 
     <!-- In-game HUD -->
+    <div id="rotate"><div class="phone"></div><b>Turn your phone sideways</b><span class="muted">SPS plays in landscape.</span></div>
+
     <div id="hud" style="display: none">
       <div id="crosshair"><i></i><i></i><i></i><i></i></div>
       <div id="hitmarker"></div>
