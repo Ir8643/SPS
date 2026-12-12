@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import {
-  BARREL, GEAR, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
+  BARREL, GEAR, STREAKS, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
   GUN_GAME_LADDER, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
@@ -238,7 +238,12 @@ export class Match extends DurableObject<Env> {
     this.broadcastLobby();
   }
 
+  private pulses: Array<{ team: number; owner: string; until: number }> = [];
+  private mortars: Array<{ at: Vec3; time: number; owner: Player }> = [];
+
   private resetWorld() {
+    this.pulses = [];
+    this.mortars = [];
     this.projectiles = [];
     this.smokes = [];
     this.barrels = mapBarrels(this.map);
@@ -282,6 +287,7 @@ export class Match extends DurableObject<Env> {
     p.move.pos.y += 0.01;
     p.hp = PLAYER.maxHealth;
     p.alive = true;
+    p.streak = 0;
     p.lethalN = 1 + p.mods.extraGear;
     p.tacticalN = 2 + p.mods.extraGear;
     p.stunUntil = 0;
@@ -502,6 +508,7 @@ export class Match extends DurableObject<Env> {
     victim.hp = 0;
     victim.alive = false;
     victim.deaths++;
+    victim.streak = 0;
     victim.respawnAt = this.now + PLAYER.respawnTime;
     const trick = isTricking(by.move);
     this.events.push({ e: "kill", killer: by.id, victim: victim.id, weapon: wid, headshot: zone === "head", trick });
@@ -510,6 +517,9 @@ export class Match extends DurableObject<Env> {
       return;
     }
     by.kills++;
+    by.streak++;
+    if (by.streak === STREAKS.pulse.kills) this.callPulse(by);
+    if (by.streak === STREAKS.mortar.kills) this.callMortar(by);
     if (by.mods.resupply) {
       const s = by.weapon.slot;
       by.weapon.ammo[s] = weapon(by.weapon.loadout[s] ?? by.weapon.loadout[0]).mag;
@@ -542,6 +552,28 @@ export class Match extends DurableObject<Env> {
     }
   }
 
+  // ---------------------------------------------------------------- scorestreaks
+
+  private callPulse(by: Player) {
+    this.pulses.push({ team: by.team, owner: by.id, until: this.now + STREAKS.pulse.seconds });
+    this.events.push({ e: "streak", by: by.id, kind: "pulse" });
+  }
+
+  private callMortar(by: Player) {
+    this.events.push({ e: "streak", by: by.id, kind: "mortar" });
+    const m = STREAKS.mortar;
+    const enemies = [...this.players.values()].filter((v) => v.alive && v !== by && (!this.teams || v.team !== by.team));
+    for (let i = 0; i < m.shells; i++) {
+      const t = enemies[i % Math.max(1, enemies.length)];
+      const base = t ? t.move.pos : { x: (Math.random() * 2 - 1) * this.map.half * 0.6, y: 0, z: (Math.random() * 2 - 1) * this.map.half * 0.6 };
+      const a = Math.random() * Math.PI * 2, r = Math.random() * m.spread;
+      const at = { x: base.x + Math.cos(a) * r, y: 0.1, z: base.z + Math.sin(a) * r };
+      const time = this.now + m.warn + i * m.gap;
+      this.mortars.push({ at, time, owner: by });
+      this.events.push({ e: "mortar", at, in: +(time - this.now).toFixed(2) });
+    }
+  }
+
   // ---------------------------------------------------------------- gear and hazards
 
   private throwGear(p: Player, input: PlayerInput, gear: GearId) {
@@ -555,6 +587,12 @@ export class Match extends DurableObject<Env> {
   private stepWorld(frozen: boolean) {
     const now = this.now;
     this.smokes = this.smokes.filter((c) => c.until > now);
+    this.pulses = this.pulses.filter((p) => p.until > now);
+    if (this.mortars.length) {
+      const due = this.mortars.filter((m) => m.time <= now);
+      this.mortars = this.mortars.filter((m) => m.time > now);
+      for (const m of due) if (this.players.has(m.owner.id)) this.explode(m.owner, m.at, STREAKS.mortar.radius, STREAKS.mortar.damage, "mortar");
+    }
     for (let i = 0; i < this.barrels.length; i++) {
       if (this.barrelDownUntil[i]! > 0 && now >= this.barrelDownUntil[i]!) { this.barrelDownUntil[i] = 0; this.barrelHp[i] = BARREL.hp; }
     }
@@ -629,6 +667,7 @@ export class Match extends DurableObject<Env> {
       })),
       smoke: this.smokes.map((c) => ({ p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], r: c.radius, left: r(c.until - this.now) })),
       down: this.barrels.flatMap((b, i) => (this.barrelDownUntil[i]! > 0 ? [b.prop] : [])),
+      pulses: this.pulses.map((p) => ({ team: p.team, owner: p.owner, left: r(p.until - this.now) })),
     };
   }
 

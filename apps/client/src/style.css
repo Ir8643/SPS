@@ -139,3 +139,4 @@ body.touch #radar { width: 112px !important; height: 112px !important; left: 10p
 body.touch #health { bottom: 10px; }
 body.touch #health, body.touch #hp { max-width: 30vw; }
 @media (max-height: 500px) { .home-left h1 { font-size: 44px; } .home-wrap { padding: 2vh 4vw; } .home-left { gap: 8px; } button.big { padding: 10px; } }
+#streak { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #facc15; margin-bottom: 4px; }

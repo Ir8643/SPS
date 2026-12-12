@@ -28,6 +28,8 @@ export class Hud {
   private medalEl = $<HTMLDivElement>("#medal");
   private medalT = 0;
   private gearKey = "";
+  private streakEl = $<HTMLDivElement>("#streak");
+  private streakText = "";
   private hitT = 0;
   private dmgT = 0;
   private centerT = 0;
@@ -122,6 +124,13 @@ export class Hud {
   killedBy(name: string, source: string, card: string | null) {
     const img = card ? `<img class="killcard" src="${cardUrl(card, name, 0, 360)}" alt="">` : "";
     this.message(`${img}<div>Killed by <b>${esc(name)}</b> &middot; ${esc(source)}</div>`, 3);
+  }
+
+  streak(text: string) {
+    if (text === this.streakText) return;
+    this.streakText = text;
+    this.streakEl.textContent = text;
+    this.streakEl.hidden = !text;
   }
 
   message(text: string, seconds = 2) {

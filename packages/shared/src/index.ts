@@ -12,3 +12,4 @@ export * from "./protocol.ts";
 export * from "./gear.ts";
 export * from "./hazards.ts";
 export * from "./perks.ts";
+export * from "./streaks.ts";

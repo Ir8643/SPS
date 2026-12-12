@@ -1,7 +1,8 @@
 /** Match announcer: short original lines spoken with the browser's speech synthesis. */
 export type Line =
   | "start" | "lead" | "lost" | "double" | "triple" | "multi" | "streak3" | "streak5" | "streak7"
-  | "headshot" | "lastkill" | "win" | "lose" | "draw" | "revenge" | "firstblood";
+  | "headshot" | "lastkill" | "win" | "lose" | "draw" | "revenge" | "firstblood"
+  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy";
 
 const TEXT: Record<Line, string[]> = {
   start: ["Lock and load.", "Match live. Move up."],
@@ -20,6 +21,10 @@ const TEXT: Record<Line, string[]> = {
   draw: ["Dead even."],
   revenge: ["Payback."],
   firstblood: ["First down."],
+  pulseFriendly: ["Pulse scan online. Enemies marked."],
+  pulseEnemy: ["Enemy scan. They can see us."],
+  mortarFriendly: ["Mortars inbound on hostiles."],
+  mortarEnemy: ["Incoming mortars! Get clear!"],
 };
 
 export class Announcer {

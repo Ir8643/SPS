@@ -37,7 +37,7 @@ export class Radar {
     }
   }
 
-  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean) {
+  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false) {
     const c = this.ctx, S = SIZE * devicePixelRatio, k = this.scale;
     c.clearRect(0, 0, S, S);
     c.save();
@@ -61,9 +61,18 @@ export class Radar {
       if (p.id === myId || !p.alive) continue;
       const ally = teams && p.team === myTeam;
       if (ally) dot(p.pos.x, p.pos.z, "#60a5fa", 4);
-      else if (p.loud) dot(p.pos.x, p.pos.z, "#f87171", 4.5);
+      else if (p.loud || pulse) dot(p.pos.x, p.pos.z, "#f87171", 4.5);
     }
     c.restore();
+    if (pulse) {
+      // Sweeping ring while a Pulse Scan is live.
+      const t = (performance.now() / 1400) % 1;
+      c.strokeStyle = `rgba(250, 204, 21, ${0.7 * (1 - t)})`;
+      c.lineWidth = 2 * devicePixelRatio;
+      c.beginPath();
+      c.arc(S / 2, S / 2, (S / 2) * t, 0, Math.PI * 2);
+      c.stroke();
+    }
     // Me: an arrow pointing up.
     c.fillStyle = "#facc15";
     c.beginPath();
