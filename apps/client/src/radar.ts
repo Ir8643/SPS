@@ -37,7 +37,7 @@ export class Radar {
     }
   }
 
-  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false) {
+  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false, zone: { x: number; z: number; r: number; owner: number } | null = null) {
     const c = this.ctx, S = SIZE * devicePixelRatio, k = this.scale;
     c.clearRect(0, 0, S, S);
     c.save();
@@ -57,6 +57,17 @@ export class Radar {
       c.arc((x + this.map.half) * k + 2, (z + this.map.half) * k + 2, r * devicePixelRatio, 0, Math.PI * 2);
       c.fill();
     };
+    if (zone) {
+      c.strokeStyle = zone.owner === 2 ? "#facc15" : zone.owner === -1 ? "#e5e7eb" : zone.owner === myTeam ? "#60a5fa" : "#f87171";
+      c.lineWidth = 2 * devicePixelRatio;
+      c.beginPath();
+      c.arc((zone.x + this.map.half) * k + 2, (zone.z + this.map.half) * k + 2, zone.r * k, 0, Math.PI * 2);
+      c.stroke();
+      c.globalAlpha = 0.18;
+      c.fillStyle = c.strokeStyle;
+      c.fill();
+      c.globalAlpha = 1;
+    }
     for (const p of players) {
       if (p.id === myId || !p.alive) continue;
       const ally = teams && p.team === myTeam;

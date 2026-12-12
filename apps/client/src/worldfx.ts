@@ -104,6 +104,43 @@ export class WorldFx {
     return { obj: group, light, seen: true, gear: g };
   }
 
+  private zoneMesh: { group: THREE.Group; wall: THREE.MeshBasicMaterial; ring: THREE.MeshBasicMaterial; light: THREE.PointLight } | null = null;
+
+  /** The Hotzone: a glowing translucent column tinted by who holds it. */
+  private updateZone(z: WorldState["zone"], dt: number) {
+    if (!z) { if (this.zoneMesh) this.zoneMesh.group.visible = false; return; }
+    if (!this.zoneMesh) {
+      const group = new THREE.Group();
+      const wall = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+      const ring = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), wall);
+      cyl.position.y = 0.5;
+      cyl.scale.set(z.r, 3.2, z.r);
+      cyl.name = "wall";
+      const disc = new THREE.Mesh(new THREE.RingGeometry(z.r - 0.18, z.r, 64), ring);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = 0.05;
+      const light = new THREE.PointLight(0xffffff, 6, z.r * 3);
+      light.position.y = 1.5;
+      group.add(cyl, disc, light);
+      this.root.add(group);
+      this.zoneMesh = { group, wall, ring, light };
+    }
+    const zm = this.zoneMesh;
+    zm.group.visible = true;
+    const target = new THREE.Vector3(z.x, 0, z.z);
+    // Slide to a new spot quickly instead of popping.
+    if (zm.group.position.distanceTo(target) > 0.05) zm.group.position.lerp(target, zm.group.position.lengthSq() === 0 ? 1 : Math.min(1, dt * 6));
+    const mine = this.myTeamOf();
+    const color = z.owner === 2 ? 0xfacc15 : z.owner === -1 ? 0xffffff : z.owner === mine ? 0x3b82f6 : 0xef4444;
+    zm.wall.color.setHex(color);
+    zm.ring.color.setHex(color);
+    zm.light.color.setHex(color);
+    zm.wall.opacity = 0.14 + Math.sin(this.t * 3) * 0.05;
+    const wall = zm.group.getObjectByName("wall");
+    if (wall) wall.rotation.y += dt * 0.3;
+  }
+
   update(world: WorldState | null, dt: number) {
     this.t += dt;
     for (const z of this.zoneFx) {
@@ -121,6 +158,7 @@ export class WorldFx {
       }
     }
     if (!world) return;
+    this.updateZone(world.zone, dt);
     for (const m of this.gear.values()) m.seen = false;
     for (const g of world.gear) {
       let m = this.gear.get(g.id);

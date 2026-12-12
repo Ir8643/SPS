@@ -13,3 +13,4 @@ export * from "./gear.ts";
 export * from "./hazards.ts";
 export * from "./perks.ts";
 export * from "./streaks.ts";
+export * from "./hotzone.ts";

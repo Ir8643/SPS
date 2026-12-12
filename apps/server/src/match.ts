@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import {
-  BARREL, GEAR, STREAKS, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
+  BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
   GUN_GAME_LADDER, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
@@ -241,7 +241,18 @@ export class Match extends DurableObject<Env> {
   private pulses: Array<{ team: number; owner: string; until: number }> = [];
   private mortars: Array<{ at: Vec3; time: number; owner: Player }> = [];
 
+  private zonePoints: Array<{ x: number; z: number }> = [];
+  private zoneIdx = 0;
+  private zoneMovesAt = 0;
+  private zoneAcc = 0;
+  private zoneOwnerNow = -1;
+
   private resetWorld() {
+    this.zonePoints = this.mode === "hotzone" ? hotzonePoints(this.map) : [];
+    this.zoneIdx = 0;
+    this.zoneMovesAt = 0;
+    this.zoneAcc = 0;
+    this.zoneOwnerNow = -1;
     this.pulses = [];
     this.mortars = [];
     this.projectiles = [];
@@ -347,7 +358,7 @@ export class Match extends DurableObject<Env> {
       if (!p.alive && now >= p.respawnAt && this.phase === "playing") this.spawn(p);
 
       let batch: PlayerInput[];
-      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes)];
+      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.objective())];
       else {
         // Process queued inputs; catch up a little if the queue is long.
         const n = p.inputs.length > 6 ? 3 : 1;
@@ -530,6 +541,9 @@ export class Match extends DurableObject<Env> {
         this.teamScore[by.team as 0 | 1]++;
         by.score += 100;
         break;
+      case "hotzone":
+        by.score += 100;
+        break;
       case "slipstream": {
         const pts = trick ? 2 : 1;
         this.teamScore[by.team as 0 | 1] += pts;
@@ -549,6 +563,42 @@ export class Match extends DurableObject<Env> {
         if (wid === "knife" && this.teamScore[victim.team as 0 | 1] > 0) this.teamScore[victim.team as 0 | 1]--;
         for (const mate of this.players.values()) if (mate.team === by.team && mate.alive) this.promote(mate);
         break;
+    }
+  }
+
+  // ---------------------------------------------------------------- hotzone
+
+  private zone(): ZoneState | undefined {
+    const p = this.zonePoints[this.zoneIdx % Math.max(1, this.zonePoints.length)];
+    if (!p) return undefined;
+    return { x: p.x, z: p.z, r: HOTZONE.radius, owner: this.zoneOwnerNow, next: Math.max(0, Math.round((this.zoneMovesAt - this.now) * 10) / 10) };
+  }
+
+  /** The point bots head for when they have nothing to shoot. */
+  private objective(): Vec3 | null {
+    const p = this.zonePoints[this.zoneIdx % Math.max(1, this.zonePoints.length)];
+    return p ? { x: p.x, y: 0, z: p.z } : null;
+  }
+
+  private stepZone() {
+    if (this.zoneMovesAt === 0) this.zoneMovesAt = this.now + HOTZONE.moveEvery;
+    if (this.now >= this.zoneMovesAt) {
+      this.zoneIdx = (this.zoneIdx + 1) % this.zonePoints.length;
+      this.zoneMovesAt = this.now + HOTZONE.moveEvery;
+      this.events.push({ e: "zone", moved: true });
+    }
+    const z = this.zonePoints[this.zoneIdx]!;
+    const inside = [...this.players.values()].filter((p) => p.alive && p.move.pos.y < HOTZONE.maxHeight && Math.hypot(p.move.pos.x - z.x, p.move.pos.z - z.z) < HOTZONE.radius);
+    const owner = zoneOwner(inside.map((p) => p.team));
+    if (owner !== this.zoneOwnerNow && (owner === 0 || owner === 1)) this.events.push({ e: "zone", moved: false, team: owner });
+    this.zoneOwnerNow = owner;
+    this.zoneAcc += TICK_SECONDS;
+    while (this.zoneAcc >= 1) {
+      this.zoneAcc -= 1;
+      if (owner === 0 || owner === 1) {
+        this.teamScore[owner] += HOTZONE.pointsPerSecond;
+        for (const p of inside) p.score += HOTZONE.playerScore;
+      }
     }
   }
 
@@ -588,6 +638,7 @@ export class Match extends DurableObject<Env> {
     const now = this.now;
     this.smokes = this.smokes.filter((c) => c.until > now);
     this.pulses = this.pulses.filter((p) => p.until > now);
+    if (this.zonePoints.length && !frozen) this.stepZone();
     if (this.mortars.length) {
       const due = this.mortars.filter((m) => m.time <= now);
       this.mortars = this.mortars.filter((m) => m.time > now);
@@ -667,6 +718,7 @@ export class Match extends DurableObject<Env> {
       })),
       smoke: this.smokes.map((c) => ({ p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], r: c.radius, left: r(c.until - this.now) })),
       down: this.barrels.flatMap((b, i) => (this.barrelDownUntil[i]! > 0 ? [b.prop] : [])),
+      zone: this.zonePoints.length ? this.zone() : undefined,
       pulses: this.pulses.map((p) => ({ team: p.team, owner: p.owner, left: r(p.until - this.now) })),
     };
   }

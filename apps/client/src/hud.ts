@@ -126,6 +126,16 @@ export class Hud {
     this.message(`${img}<div>Killed by <b>${esc(name)}</b> &middot; ${esc(source)}</div>`, 3);
   }
 
+  private zoneEl = $<HTMLDivElement>("#zone-status");
+  private zoneHtml = "";
+  zone(html: string, cls: string) {
+    if (html === this.zoneHtml) return;
+    this.zoneHtml = html;
+    this.zoneEl.innerHTML = html;
+    this.zoneEl.className = cls;
+    this.zoneEl.hidden = !html;
+  }
+
   streak(text: string) {
     if (text === this.streakText) return;
     this.streakText = text;

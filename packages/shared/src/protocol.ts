@@ -7,6 +7,7 @@ import { WEAPONS, type WeaponId } from "./weapons.ts";
 import { GEAR, type GearId, type LethalId, type TacticalId } from "./gear.ts";
 import { ZONE_NAMES } from "./hazards.ts";
 import { STREAKS, type StreakId } from "./streaks.ts";
+import type { ZoneState } from "./hotzone.ts";
 
 /** What a kill or hit came from. */
 export type KillSource = WeaponId | GearId | "barrel" | "fire" | "shock" | "mortar";
@@ -69,6 +70,7 @@ export type GameEvent =
   | { e: "hit"; by: string; target: string; zone: string; dmg: number; kill: boolean }
   | { e: "streak"; by: string; kind: StreakId }
   | { e: "mortar"; at: Vec3; in: number }
+  | { e: "zone"; moved: boolean; team?: number }
   | { e: "kill"; killer: string; victim: string; weapon: KillSource; headshot: boolean; trick: boolean }
   | { e: "boom"; at: Vec3; size?: number }
   | { e: "throw"; by: string; gear: GearId }
@@ -97,6 +99,8 @@ export interface WorldState {
   down: number[];
   /** Active Pulse Scans: whose radar shows every enemy, and for how long. */
   pulses: Array<{ team: number; owner: string; left: number }>;
+  /** The Hotzone capture circle, in that mode only. */
+  zone?: ZoneState;
 }
 
 export interface MatchResult {

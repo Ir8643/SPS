@@ -459,6 +459,10 @@ export class Game {
       case "mortar":
         this.mortarMarker(e.at, e.in);
         break;
+      case "zone":
+        if (e.moved) { this.hud.message("Hotzone moved", 2); announcer.say("zoneMoved"); this.sfx.streak(true); }
+        else if (e.team !== undefined) announcer.say(e.team === this.teamOf(this.myId) ? "zoneOurs" : "zoneLost");
+        break;
       case "msg":
         this.hud.killfeed(`<span class="weap">${esc(e.text)}</span>`);
         break;
@@ -687,7 +691,14 @@ export class Game {
     this.hud.gear(this.gearSelf, this.stun);
     const myTeam = this.teamOf(this.myId);
     const pulse = (this.world?.pulses ?? []).some((p) => (MODES[this.mode].teams ? p.team === myTeam : p.owner === this.myId));
-    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse);
+    const zone = this.world?.zone ?? null;
+    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone);
+    if (zone) {
+      const inZone = Math.hypot(this.move.pos.x - zone.x, this.move.pos.z - zone.z) < zone.r;
+      const state = zone.owner === 2 ? "Contested" : zone.owner === -1 ? "Neutral" : zone.owner === myTeam ? "Held by your team" : "Enemy holds it";
+      const m = Math.floor(zone.next / 60), sec = Math.floor(zone.next % 60);
+      this.hud.zone(`<b>HOTZONE</b> ${state}${inZone ? " &middot; <span style=\"color:#facc15\">YOU'RE IN</span>" : ""} &middot; moves in ${m}:${String(sec).padStart(2, "0")}`, zone.owner === -1 ? "" : zone.owner === 2 ? "contested" : zone.owner === myTeam ? "ally" : "enemy");
+    } else this.hud.zone("", "");
     const next = nextStreak(this.streak);
     this.hud.streak(next ? `${next.name} ${this.streak}/${next.kills}` : "");
     this.nameplates();
