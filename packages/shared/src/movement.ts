@@ -21,6 +21,9 @@ export interface PlayerInput {
   ads: boolean;
   reload: boolean;
   melee: boolean;
+  /** Throw or place lethal gear (G) / tactical gear (Q). Edge-triggered on the server. */
+  lethal: boolean;
+  tactical: boolean;
   /** Weapon slot requested: 0 primary, 1 secondary. */
   slot: number;
   /** Server tick the client was looking at when this input was made (for lag compensation). */
@@ -29,7 +32,7 @@ export interface PlayerInput {
 
 export const emptyInput = (seq = 0): PlayerInput => ({
   seq, forward: 0, right: 0, yaw: 0, pitch: 0, jump: false, sprint: false, crouch: false,
-  fire: false, ads: false, reload: false, melee: false, slot: 0, viewTick: 0,
+  fire: false, ads: false, reload: false, melee: false, lethal: false, tactical: false, slot: 0, viewTick: 0,
 });
 
 export interface MoveState {

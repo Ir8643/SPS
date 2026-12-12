@@ -68,7 +68,8 @@ Characters, guns and the premade-kit maps use free CC0 art; see [CREDITS.md](CRE
 | Crouch / slide | C (slide while sprinting) |
 | Fire / aim | Left / right mouse |
 | Reload / melee | R / V or F |
-| Swap weapon | 1, 2, Q or mouse wheel |
+| Swap weapon | 1, 2 or mouse wheel |
+| Lethal / tactical (grenades, traps) | G / Q |
 | Scoreboard / net debug | Tab / F3 |
 
 Settings has a fake-lag slider for testing how the netcode feels at high ping.

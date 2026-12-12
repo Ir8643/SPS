@@ -2,7 +2,7 @@ import * as THREE from "three";
 import {
   MAPS, MODES, PLAYER, TICK_RATE, TICK_SECONDS,
   activeWeapon, cloneMove, cloneWeapon, emptyInput, eyeHeight, lookDir, newMoveState, newWeaponState,
-  playerHeight, rayWorld, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
+  playerHeight, rayWorld, sourceName, GEAR, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type Vec3, type WeaponState,
 } from "@sps/shared";
@@ -12,6 +12,7 @@ import type { Connection } from "./net.ts";
 import type { Settings } from "./settings.ts";
 import { Avatar, FFA_ENEMY, TEAM_COLORS, addLights, buildMap, buildProps } from "./world.ts";
 import { loadAssets } from "./assets.ts";
+import { WorldFx } from "./worldfx.ts";
 import { ViewModel } from "./viewmodel.ts";
 
 /** Test hook: `?autotest` accepts input without pointer lock (headless browsers). */
@@ -85,6 +86,12 @@ export class Game {
   private lastAmmoReload = 0;
   private wasSliding = false;
   private wasGrounded = true;
+  private worldFx: WorldFx;
+  private world: WorldState | null = null;
+  private stun = 0;
+  private gearSelf: Pick<SelfState, "lethal" | "tactical"> | null = null;
+  private lethalPressed = false;
+  private tacticalPressed = false;
 
   constructor(
     private readonly conn: Connection,
@@ -109,7 +116,14 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 400);
     this.camera.rotation.order = "YXZ";
     this.scene.add(buildMap(this.map));
-    void loadAssets().then(() => { if (this.running) this.scene.add(buildProps(this.map)); });
+    this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId));
+    this.scene.add(this.worldFx.root);
+    void loadAssets().then(() => {
+      if (!this.running) return;
+      const props = buildProps(this.map);
+      this.scene.add(props);
+      this.worldFx.setProps(props);
+    });
     addLights(this.scene, this.map);
     this.vmScene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2.2));
     const key = new THREE.DirectionalLight(0xffffff, 1.5);
@@ -141,7 +155,8 @@ export class Game {
       if (e.code === "KeyV" || e.code === "KeyF") this.meleePressed = true;
       if (e.code === "Digit1") this.wantSlot = 0;
       if (e.code === "Digit2") this.wantSlot = 1;
-      if (e.code === "KeyQ") this.wantSlot = 1 - this.wantSlot;
+      if (e.code === "KeyG") this.lethalPressed = true;
+      if (e.code === "KeyQ") this.tacticalPressed = true;
       if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
       if (e.code === "Space" || e.code === "KeyC") e.preventDefault();
     });
@@ -152,7 +167,7 @@ export class Game {
     on("mousemove", (e) => {
       if (!this.locked) return;
       const zoom = 1 + (activeWeapon(this.weapon).zoom - 1) * this.weapon.ads;
-      const k = 0.0022 * this.settings.sensitivity / zoom;
+      const k = (0.0022 * this.settings.sensitivity / zoom) * (this.stun > 0 ? 0.45 : 1);
       this.yaw -= e.movementX * k;
       this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * k));
     });
@@ -206,6 +221,10 @@ export class Game {
     input.reload = this.reloadPressed;
     input.melee = this.meleePressed;
     input.slot = this.wantSlot;
+    input.lethal = this.lethalPressed;
+    input.tactical = this.tacticalPressed;
+    this.lethalPressed = false;
+    this.tacticalPressed = false;
     input.viewTick = this.renderTick();
     this.reloadPressed = false;
     this.meleePressed = false;
@@ -233,7 +252,10 @@ export class Game {
     const me = m.players.find((p) => p.id === this.myId);
     if (me) this.hp = me.hp;
 
+    this.world = m.world;
     if (m.self) {
+      this.stun = m.self.stun;
+      this.gearSelf = { lethal: m.self.lethal, tactical: m.self.tactical };
       const wasAlive = this.alive;
       this.alive = m.self.respawnIn <= 0 && (me?.alive ?? false);
       this.respawnIn = m.self.respawnIn;
@@ -268,7 +290,7 @@ export class Game {
   private moveCtx(ws: WeaponState) {
     return {
       boxes: this.map.boxes,
-      speedMult: activeWeapon(ws).moveMult,
+      speedMult: activeWeapon(ws).moveMult * (this.stun > 0 ? 0.55 : 1),
       ads: ws.ads > 0.5,
       canMove: this.alive && this.phase === "playing",
     };
@@ -309,17 +331,29 @@ export class Game {
       case "kill": {
         const color = (id: string) => (this.colorFor(this.latest.find((p) => p.id === id) ?? ({ team: 0, id } as NetPlayer)) === TEAM_COLORS[0] ? "ally" : "enemy");
         const tags = `${e.headshot ? ' <span class="tag">HEADSHOT</span>' : ""}${e.trick && this.mode === "slipstream" ? ' <span class="tag">x2</span>' : ""}`;
-        this.hud.killfeed(`<b class="${color(e.killer)}">${esc(this.playerName(e.killer))}</b> <span class="weap">[${esc(weapon(e.weapon).name)}]</span> <b class="${color(e.victim)}">${esc(this.playerName(e.victim))}</b>${tags}`);
+        this.hud.killfeed(`<b class="${color(e.killer)}">${esc(this.playerName(e.killer))}</b> <span class="weap">[${esc(sourceName(e.weapon))}]</span> <b class="${color(e.victim)}">${esc(this.playerName(e.victim))}</b>${tags}`);
         if (e.killer === this.myId && e.victim !== this.myId) {
           this.sfx.kill();
           const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : "+100";
           this.hud.popup(e.headshot ? `${pts} HEADSHOT` : pts);
         }
-        if (e.victim === this.myId) this.hud.message(`Killed by <b>${esc(this.playerName(e.killer))}</b> &middot; ${esc(weapon(e.weapon).name)}`, 3);
+        if (e.victim === this.myId) this.hud.message(`Killed by <b>${esc(this.playerName(e.killer))}</b> &middot; ${esc(sourceName(e.weapon))}`, 3);
+        break;
+      }
+      case "throw":
+        if (e.by === this.myId) this.viewmodel.meleeSwing();
+        this.sfx.swing();
+        if (e.by === this.myId) this.hud.popup(GEAR[e.gear].name.toUpperCase());
+        break;
+      case "stun": {
+        const d = Math.hypot(e.at.x - eye.x, e.at.y - eye.y, e.at.z - eye.z);
+        this.explosion(e.at, 0xbfe6ff, 0.5);
+        this.sfx.boom(d);
+        if (d < 9) this.hud.flash(1 - d / 12);
         break;
       }
       case "boom":
-        this.explosion(e.at);
+        this.explosion(e.at, 0xff8a3d, e.size ?? 1);
         this.sfx.boom(Math.hypot(e.at.x - eye.x, e.at.z - eye.z));
         break;
       case "melee":
@@ -352,14 +386,14 @@ export class Game {
     this.fx.push({ obj: spark, life: 0.2, max: 0.2, update: (t) => { (spark.material as THREE.MeshBasicMaterial).opacity = t; spark.scale.setScalar(1 + (1 - t) * 2); } });
   }
 
-  private explosion(at: Vec3) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xff8a3d, transparent: true, opacity: 0.9 });
+  private explosion(at: Vec3, color = 0xff8a3d, size = 1) {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
     const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat);
     ball.position.set(at.x, at.y, at.z);
     const light = new THREE.PointLight(0xff9a40, 30, 15);
     ball.add(light);
     this.scene.add(ball);
-    this.fx.push({ obj: ball, life: 0.6, max: 0.6, update: (t) => { ball.scale.setScalar(0.5 + (1 - t) * 4); mat.opacity = t; light.intensity = 30 * t; } });
+    this.fx.push({ obj: ball, life: 0.6, max: 0.6, update: (t) => { ball.scale.setScalar((0.5 + (1 - t) * 4) * size); mat.opacity = t; light.intensity = 30 * t; } });
   }
 
   // ------------------------------------------------------------- loop
@@ -442,6 +476,7 @@ export class Game {
     if (Math.abs(this.camera.fov - vfov) > 0.01) { this.camera.fov += (vfov - this.camera.fov) * Math.min(1, dt * 20); this.camera.updateProjectionMatrix(); }
 
     this.renderRemotes(dt);
+    this.worldFx.update(this.world, dt);
 
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i]!;
@@ -464,6 +499,7 @@ export class Game {
     const me = this.latest.find((p) => p.id === this.myId);
     const leader = [...this.latest].sort((a, b) => b.level - a.level)[0];
     this.hud.vitals(this.alive ? this.hp : 0, this.weapon);
+    this.hud.gear(this.gearSelf, this.stun);
     this.hud.scoreline(this.mode, me?.team ?? 0, this.teamScore, this.timeLeft, me, leader);
     const moving = speed > 1;
     const cone = (w.hipSpread + (w.adsSpread - w.hipSpread) * this.weapon.ads) * (moving && this.weapon.ads < 0.5 ? 1.4 : 1);

@@ -9,3 +9,5 @@ export * from "./weaponState.ts";
 export * from "./combat.ts";
 export * from "./modes.ts";
 export * from "./protocol.ts";
+export * from "./gear.ts";
+export * from "./hazards.ts";

@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  BARREL, GEAR, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
+  type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
   GUN_GAME_LADDER, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
@@ -24,6 +26,8 @@ interface HistoryFrame {
 const COUNTDOWN = 3;
 const END_SCREEN = 10;
 const HISTORY = Math.ceil(MAX_REWIND * TICK_RATE) + 4;
+/** Movement speed multiplier while stunned. */
+const STUN_SLOW = 0.55;
 
 /** Authoritative match room. One instance per room code. */
 export class Match extends DurableObject<Env> {
@@ -42,6 +46,12 @@ export class Match extends DurableObject<Env> {
   private timer: ReturnType<typeof setInterval> | undefined;
   private botCount = 0;
   private lastResult: MatchResult | null = null;
+  private projectiles: Projectile[] = [];
+  private nextProjectile = 1;
+  private smokes: SmokeCloud[] = [];
+  private barrels: Barrel[] = [];
+  private barrelHp: number[] = [];
+  private barrelDownUntil: number[] = [];
 
   private get map(): GameMap { return MAPS[this.mapId]; }
   private get now(): number { return this.tick / TICK_RATE; }
@@ -162,6 +172,8 @@ export class Match extends DurableObject<Env> {
       case "loadout":
         if (PRIMARY_IDS.includes(msg.primary) && SECONDARY_IDS.includes(msg.secondary)) {
           p.loadout = [msg.primary, msg.secondary];
+          if (msg.lethal && LETHAL_IDS.includes(msg.lethal)) p.lethal = msg.lethal;
+          if (msg.tactical && TACTICAL_IDS.includes(msg.tactical)) p.tactical = msg.tactical;
           if (this.phase === "lobby" || !p.alive) this.equip(p);
         }
         break;
@@ -213,6 +225,7 @@ export class Match extends DurableObject<Env> {
     this.teamScore = [0, 0];
     this.events = [];
     this.history = [];
+    this.resetWorld();
     for (const p of this.players.values()) {
       p.kills = 0; p.deaths = 0; p.score = 0; p.level = 0; p.inputs = [];
       this.equip(p);
@@ -220,6 +233,14 @@ export class Match extends DurableObject<Env> {
     }
     for (const p of this.players.values()) this.send(p, { t: "start", tick: this.tick, mode: this.mode, map: this.mapId });
     this.broadcastLobby();
+  }
+
+  private resetWorld() {
+    this.projectiles = [];
+    this.smokes = [];
+    this.barrels = mapBarrels(this.map);
+    this.barrelHp = this.barrels.map(() => BARREL.hp);
+    this.barrelDownUntil = this.barrels.map(() => 0);
   }
 
   private ladderWeapon(p: Player): WeaponId {
@@ -255,6 +276,9 @@ export class Match extends DurableObject<Env> {
     p.move.pos.y += 0.01;
     p.hp = PLAYER.maxHealth;
     p.alive = true;
+    p.lethalN = 1;
+    p.tacticalN = 2;
+    p.stunUntil = 0;
     p.protectedUntil = this.now + PLAYER.spawnProtection;
     const keepLevel = p.weapon;
     if (this.mode === "gungame" || this.mode === "teamgungame") this.equip(p);
@@ -310,7 +334,7 @@ export class Match extends DurableObject<Env> {
       if (!p.alive && now >= p.respawnAt && this.phase === "playing") this.spawn(p);
 
       let batch: PlayerInput[];
-      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams)];
+      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes)];
       else {
         // Process queued inputs; catch up a little if the queue is long.
         const n = p.inputs.length > 6 ? 3 : 1;
@@ -322,6 +346,8 @@ export class Match extends DurableObject<Env> {
         p.hp = Math.min(PLAYER.maxHealth, p.hp + PLAYER.regenPerSecond * TICK_SECONDS);
       }
     }
+
+    if (active) this.stepWorld(frozen);
 
     // History for lag compensation.
     const targets = new Map<string, Target>();
@@ -344,9 +370,16 @@ export class Match extends DurableObject<Env> {
     p.ack = input.seq;
     const w = activeWeapon(p.weapon);
     const canMove = p.alive && !frozen;
+    const stunned = p.stunUntil > this.now;
     p.move = stepMovement(p.move, input, TICK_SECONDS, {
-      boxes: this.map.boxes, speedMult: w.moveMult, ads: p.weapon.ads > 0.5, canMove,
+      boxes: this.map.boxes, speedMult: w.moveMult * (stunned ? STUN_SLOW : 1), ads: p.weapon.ads > 0.5, canMove,
     });
+    if (canMove) {
+      if (input.lethal && !p.prevLethal && p.lethalN > 0) { p.lethalN--; this.throwGear(p, input, p.lethal); }
+      if (input.tactical && !p.prevTactical && p.tacticalN > 0) { p.tacticalN--; this.throwGear(p, input, p.tactical); }
+    }
+    p.prevLethal = input.lethal;
+    p.prevTactical = input.tactical;
     const res = stepWeapon(p.weapon, input, TICK_SECONDS, p.move.sprinting, canMove && p.move.mantle < 0);
     if (res.shots > 0) {
       p.protectedUntil = 0;
@@ -383,6 +416,7 @@ export class Match extends DurableObject<Env> {
       const dir = lookDir(input.yaw + dy, input.pitch + dp);
       const hit = traceShot(eye, dir, targets, this.map.boxes, 250);
       tracerTo ??= hit.point;
+      if (!hit.id && !w.splash) this.shootBarrel(p, hit.point, damageAt(w, hit.distance));
       if (w.splash) {
         this.explode(p, hit.point, w.splash, w.damage[0], w.id);
         break;
@@ -402,8 +436,10 @@ export class Match extends DurableObject<Env> {
     }
   }
 
-  private explode(p: Player, at: Vec3, radius: number, maxDmg: number, wid: WeaponId) {
-    this.events.push({ e: "boom", at });
+  private explode(p: Player, at: Vec3, radius: number, maxDmg: number, wid: KillSource) {
+    this.events.push({ e: "boom", at, size: radius / 4 });
+    // Chain reactions.
+    this.barrels.forEach((b, i) => { if (dist(b.center, at) < radius * 0.8) this.shootBarrel(p, b.center, BARREL.hp); void i; });
     for (const v of this.players.values()) {
       if (!v.alive) continue;
       if (this.teams && v.team === p.team && v !== p) continue;
@@ -417,10 +453,12 @@ export class Match extends DurableObject<Env> {
 
   private melee(p: Player, input: PlayerInput) {
     this.events.push({ e: "melee", by: p.id });
+    const knife = activeWeapon(p.weapon).id === "knife";
     const eye: Vec3 = { x: p.move.pos.x, y: p.move.pos.y + eyeHeight(p.move), z: p.move.pos.z };
     const f = lookDir(input.yaw, 0);
     let best: Player | null = null;
-    let bestD = MELEE.range + PLAYER.radius;
+    // The knife lunges further than a rifle butt.
+    let bestD = MELEE.range + PLAYER.radius + (knife ? 0.7 : 0);
     for (const t of this.rewound(input.viewTick, p)) {
       const dx = t.pos.x - eye.x, dz = t.pos.z - eye.z;
       const d = Math.hypot(dx, dz);
@@ -430,10 +468,17 @@ export class Match extends DurableObject<Env> {
       const v = this.players.get(t.id);
       if (v) { best = v; bestD = d; }
     }
-    if (best) this.damage(p, best, MELEE.damage, "chest", "knife");
+    if (!best) return;
+    // Hits from behind always kill; a gun butt to the front takes two.
+    const vf = lookDir(best.lastInput.yaw, 0);
+    const toVictim = { x: best.move.pos.x - p.move.pos.x, z: best.move.pos.z - p.move.pos.z };
+    const behind = vf.x * toVictim.x + vf.z * toVictim.z > 0;
+    const dmg = knife || behind ? MELEE.damage : MELEE.damage * 0.67;
+    if (!knife) p.move.vel = { x: p.move.vel.x * 0.5, y: p.move.vel.y, z: p.move.vel.z * 0.5 };
+    this.damage(p, best, dmg, behind ? "back" : "chest", "knife");
   }
 
-  private damage(by: Player, victim: Player, amount: number, zone: string, wid: WeaponId) {
+  private damage(by: Player, victim: Player, amount: number, zone: string, wid: KillSource) {
     if (!victim.alive || this.phase !== "playing") return;
     if (victim.protectedUntil > this.now && victim !== by) return;
     const dmg = Math.round(amount);
@@ -480,6 +525,96 @@ export class Match extends DurableObject<Env> {
     }
   }
 
+  // ---------------------------------------------------------------- gear and hazards
+
+  private throwGear(p: Player, input: PlayerInput, gear: GearId) {
+    const eye: Vec3 = { x: p.move.pos.x, y: p.move.pos.y + eyeHeight(p.move), z: p.move.pos.z };
+    const dir = lookDir(input.yaw, Math.min(1.2, input.pitch + 0.08));
+    this.projectiles.push(throwFrom(this.nextProjectile++, gear, p.id, p.team, eye, dir, p.move.vel));
+    this.events.push({ e: "throw", by: p.id, gear });
+    p.protectedUntil = 0;
+  }
+
+  private stepWorld(frozen: boolean) {
+    const now = this.now;
+    this.smokes = this.smokes.filter((c) => c.until > now);
+    for (let i = 0; i < this.barrels.length; i++) {
+      if (this.barrelDownUntil[i]! > 0 && now >= this.barrelDownUntil[i]!) { this.barrelDownUntil[i] = 0; this.barrelHp[i] = BARREL.hp; }
+    }
+    if (frozen) return;
+    const keep: Projectile[] = [];
+    for (const pr of this.projectiles) {
+      const g = GEAR[pr.gear];
+      const owner = this.players.get(pr.owner);
+      if (!owner) continue;
+      const landed = stepProjectile(pr, TICK_SECONDS, this.map.boxes);
+      if (landed && !g.fuseOnThrow && !g.trap) pr.fuse = g.fuse;
+      if (g.trap && pr.landed) {
+        if (pr.arm > 0) pr.arm -= TICK_SECONDS;
+        else if (!pr.triggered) {
+          for (const v of this.players.values()) {
+            if (!v.alive || v === owner || (this.teams && v.team === pr.team)) continue;
+            if (dist(v.move.pos, pr.pos) < g.trap.triggerRadius) { pr.triggered = true; pr.fuse = g.fuse; break; }
+          }
+        }
+      }
+      pr.fuse -= TICK_SECONDS;
+      if (pr.fuse > 0) { keep.push(pr); continue; }
+      this.detonate(owner, pr);
+    }
+    this.projectiles = keep;
+    if (this.phase !== "playing") return;
+    for (const zone of this.map.zones ?? []) {
+      for (const v of this.players.values()) {
+        if (v.alive && inZone(v.move.pos, zone)) {
+          v.stunUntil = zone.kind === "shock" ? Math.max(v.stunUntil, now + 0.4) : v.stunUntil;
+          this.damage(v, v, zone.dps * TICK_SECONDS, "chest", zone.kind);
+        }
+      }
+    }
+  }
+
+  private detonate(owner: Player, pr: Projectile) {
+    const g = GEAR[pr.gear];
+    const at = { ...pr.pos, y: pr.pos.y + 0.1 };
+    if (g.blast) this.explode(owner, at, g.blast.radius, g.blast.damage, pr.gear);
+    if (g.smoke) this.smokes.push({ at: { ...at, y: at.y + 1.2 }, radius: g.smoke.radius, until: this.now + g.smoke.duration });
+    if (g.stun) {
+      this.events.push({ e: "stun", at });
+      for (const v of this.players.values()) {
+        if (!v.alive || (v !== owner && this.teams && v.team === owner.team)) continue;
+        const c = { x: v.move.pos.x, y: v.move.pos.y + 1, z: v.move.pos.z };
+        const d = dist(c, at);
+        if (d > g.stun.radius || !lineOfSight(at, c, this.map.boxes)) continue;
+        const k = v === owner ? 0.4 : 1 - (d / g.stun.radius) * 0.5;
+        v.stunUntil = Math.max(v.stunUntil, this.now + g.stun.seconds * k);
+        if (g.stun.damage > 0 && v !== owner) this.damage(owner, v, g.stun.damage, "chest", pr.gear);
+      }
+    }
+  }
+
+  private shootBarrel(by: Player, point: Vec3, dmg: number) {
+    this.barrels.forEach((b, i) => {
+      if (this.barrelDownUntil[i]! > 0 || !pointOnBarrel(point, b)) return;
+      this.barrelHp[i]! -= dmg;
+      if (this.barrelHp[i]! > 0) return;
+      this.barrelDownUntil[i] = this.now + BARREL.respawn;
+      this.explode(by, b.center, BARREL.radius, BARREL.damage, "barrel");
+    });
+  }
+
+  private worldState(): WorldState {
+    const r = (v: number) => Math.round(v * 100) / 100;
+    return {
+      gear: this.projectiles.map((pr) => ({
+        id: pr.id, g: pr.gear, p: [r(pr.pos.x), r(pr.pos.y), r(pr.pos.z)] as [number, number, number],
+        armed: pr.landed && pr.arm <= 0, team: pr.team, owner: pr.owner,
+      })),
+      smoke: this.smokes.map((c) => ({ p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], r: c.radius, left: r(c.until - this.now) })),
+      down: this.barrels.flatMap((b, i) => (this.barrelDownUntil[i]! > 0 ? [b.prop] : [])),
+    };
+  }
+
   private promote(p: Player) {
     const w = this.ladderWeapon(p);
     if (p.weapon.loadout[0] === w) return;
@@ -509,6 +644,7 @@ export class Match extends DurableObject<Env> {
     const events = this.events;
     this.events = [];
     const timeLeft = this.phase === "playing" ? Math.max(0, MODES[this.mode].timeLimit - (this.now - this.startedAt)) : MODES[this.mode].timeLimit;
+    const world = this.worldState();
     for (const p of this.players.values()) {
       if (!p.ws) continue;
       this.send(p, {
@@ -516,12 +652,16 @@ export class Match extends DurableObject<Env> {
         tick: this.tick,
         ack: p.ack,
         self: this.phase === "playing" || this.phase === "countdown"
-          ? { move: p.move, weapon: p.weapon, respawnIn: p.alive ? 0 : Math.max(0, p.respawnAt - this.now), protectedFor: Math.max(0, p.protectedUntil - this.now) }
+          ? {
+            move: p.move, weapon: p.weapon, respawnIn: p.alive ? 0 : Math.max(0, p.respawnAt - this.now), protectedFor: Math.max(0, p.protectedUntil - this.now),
+            stun: Math.max(0, p.stunUntil - this.now), lethal: { id: p.lethal, n: p.lethalN }, tactical: { id: p.tactical, n: p.tacticalN },
+          }
           : null,
         players,
         events,
         teamScore: [...this.teamScore],
         timeLeft,
+        world,
       });
     }
     void this.lastResult;
@@ -544,7 +684,7 @@ function sanitize(i: PlayerInput): PlayerInput {
     yaw: num(i.yaw, -1e6, 1e6),
     pitch: num(i.pitch, -1.55, 1.55),
     jump: !!i.jump, sprint: !!i.sprint, crouch: !!i.crouch, fire: !!i.fire, ads: !!i.ads,
-    reload: !!i.reload, melee: !!i.melee, slot: i.slot === 1 ? 1 : 0,
+    reload: !!i.reload, melee: !!i.melee, lethal: !!i.lethal, tactical: !!i.tactical, slot: i.slot === 1 ? 1 : 0,
     viewTick: num(i.viewTick, 0, 1e12),
   };
 }

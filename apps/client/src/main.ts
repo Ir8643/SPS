@@ -1,5 +1,6 @@
 import "./style.css";
 import {
+  GEAR, LETHAL_IDS, TACTICAL_IDS, type GearId, type LethalId, type TacticalId,
   MAPS, MAP_IDS, MODES, MODE_IDS, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
   type LobbyState, type MatchResult, type ServerMessage, type WeaponId,
 } from "@sps/shared";
@@ -84,7 +85,7 @@ async function joinMatch(code: string, quick: boolean) {
     $("menu-error").textContent = reason === "full" ? "That match is full." : "Disconnected from the match.";
   });
   conn.send({ t: "hello", name, token: await accessToken() });
-  conn.send({ t: "loadout", primary: settings.primary as WeaponId, secondary: settings.secondary as WeaponId });
+  sendLoadout();
   history.replaceState(null, "", `?match=${encodeURIComponent(code)}`);
   void quick;
 }
@@ -234,16 +235,37 @@ function card(id: WeaponId, selected: boolean, ids: WeaponId[]) {
 function renderLoadout() {
   $("primaries").innerHTML = PRIMARY_IDS.map((id) => card(id, settings.primary === id, PRIMARY_IDS)).join("");
   $("secondaries").innerHTML = SECONDARY_IDS.map((id) => card(id, settings.secondary === id, SECONDARY_IDS)).join("");
-  for (const el of document.querySelectorAll<HTMLElement>(".card")) {
+  for (const el of document.querySelectorAll<HTMLElement>("#primaries .card, #secondaries .card")) {
     el.onclick = () => {
       const id = el.dataset.id as WeaponId;
       if (WEAPONS[id].slot === "primary") settings.primary = id; else settings.secondary = id;
       saveSettings(settings);
       sfx.click();
       renderLoadout();
-      conn?.send({ t: "loadout", primary: settings.primary as WeaponId, secondary: settings.secondary as WeaponId });
+      sendLoadout();
     };
   }
+  $("gearcards").innerHTML = [...LETHAL_IDS, ...TACTICAL_IDS].map((id) => {
+    const g = GEAR[id];
+    const sel = settings.lethal === id || settings.tactical === id;
+    return `<div class="card gear ${sel ? "sel" : ""}" data-gear="${id}"><b>${esc(g.name)}</b><span class="muted">${g.slot === "lethal" ? "Lethal (G)" : "Tactical (Q)"}</span><div style="margin-top:4px">${esc(g.blurb)}</div></div>`;
+  }).join("");
+  for (const el of document.querySelectorAll<HTMLElement>("#gearcards .card")) {
+    el.onclick = () => {
+      const id = el.dataset.gear as GearId;
+      if (GEAR[id].slot === "lethal") settings.lethal = id; else settings.tactical = id;
+      saveSettings(settings);
+      sfx.click();
+      renderLoadout();
+      sendLoadout();
+    };
+  }
+}
+function sendLoadout() {
+  conn?.send({
+    t: "loadout", primary: settings.primary as WeaponId, secondary: settings.secondary as WeaponId,
+    lethal: settings.lethal as LethalId, tactical: settings.tactical as TacticalId,
+  });
 }
 renderLoadout();
 
