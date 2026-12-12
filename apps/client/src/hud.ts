@@ -23,6 +23,9 @@ export class Hud {
   private flashEl = $<HTMLDivElement>("#flash");
   private stunEl = $<HTMLDivElement>("#stun-vignette");
   private flashT = 0;
+  private lowhp = $<HTMLDivElement>("#lowhp");
+  private medalEl = $<HTMLDivElement>("#medal");
+  private medalT = 0;
   private gearKey = "";
   private hitT = 0;
   private dmgT = 0;
@@ -35,6 +38,7 @@ export class Hud {
     this.hp.style.width = `${pct}%`;
     this.hp.style.background = pct > 60 ? "#e5e7eb" : pct > 30 ? "#fbbf24" : "#ef4444";
     this.hpText.textContent = String(Math.max(0, Math.ceil(hp)));
+    this.lowhp.style.opacity = pct > 0 && pct < 40 ? String((1 - pct / 40) * (0.75 + Math.sin(performance.now() / 180) * 0.25)) : "0";
     if (!ws) return;
     const w = weapon(ws.loadout[ws.slot] ?? ws.loadout[0]);
     this.wname.textContent = w.name;
@@ -71,6 +75,13 @@ export class Hud {
     this.gearKey = key;
     const slot = (k: string, c: GearCount) => `<div class="slot ${c.n ? "" : "empty"}"><kbd>${k}</kbd>${esc(GEAR[c.id].name)} <b>${c.n}</b></div>`;
     this.gearEl.innerHTML = slot("G", g.lethal) + slot("Q", g.tactical);
+  }
+
+  /** Big banner for multikills and streaks. */
+  medal(title: string, sub = "") {
+    this.medalEl.innerHTML = `${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ""}`;
+    this.medalEl.classList.add("on");
+    this.medalT = 1.8;
   }
 
   /** White-out from a stun blast. */
@@ -139,6 +150,7 @@ export class Hud {
     else this.dmg.style.opacity = String(Math.min(1, this.dmgT / 0.3));
     if ((this.centerT -= dt) <= 0) this.center.style.opacity = "0";
     this.flashT = Math.max(0, this.flashT - dt * 0.8);
+    if (this.medalT > 0 && (this.medalT -= dt) <= 0) this.medalEl.classList.remove("on");
     this.flashEl.style.opacity = String(this.flashT * 0.9);
   }
 }

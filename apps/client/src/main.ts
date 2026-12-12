@@ -9,6 +9,7 @@ import { Sfx } from "./audio.ts";
 import { accessToken, ensureProfile, initAuth, leaderboard, refreshSession, sendMagicLink, signOut, type Account } from "./auth.ts";
 import { Game } from "./game.ts";
 import { loadAssets } from "./assets.ts";
+import { announcer } from "./announcer.ts";
 import { Hud } from "./hud.ts";
 import { Connection } from "./net.ts";
 import { loadSettings, saveSettings, type Settings } from "./settings.ts";
@@ -19,6 +20,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 let settings: Settings = loadSettings();
 const sfx = new Sfx();
 sfx.volume = settings.volume;
+announcer.enabled = settings.announcer;
 const hud = new Hud();
 let conn: Connection | null = null;
 let game: Game | null = null;
@@ -301,6 +303,7 @@ function showEnd(r: MatchResult) {
   if (teams) title = r.winnerTeam === null ? "Draw" : r.winnerTeam === me?.team ? "Victory" : "Defeat";
   else title = r.winnerId === myId ? "Victory" : `${esc(r.players.find((p) => p.id === r.winnerId)?.name ?? "Someone")} wins`;
   $("end-title").innerHTML = title;
+  announcer.say(title === "Victory" ? "win" : title === "Defeat" ? "lose" : title === "Draw" ? "draw" : "lose");
   const rows = [...r.players].sort((a, b) => b.score - a.score || b.kills - a.kills)
     .map((p) => `<tr class="${p.id === myId ? "me" : ""}"><td>${esc(p.name)}</td><td>${teams ? (p.team === 0 ? "Blue" : "Red") : ""}</td><td>${p.score}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`).join("");
   $("end-board").innerHTML = `<table><tr><th>Player</th><th>${teams ? "Team" : ""}</th><th>Score</th><th>K</th><th>D</th></tr>${rows}</table>`;
@@ -328,6 +331,9 @@ function openSettings(from: typeof settingsReturn) {
   bind("fov", s.fov, (v) => `${v}°`, (v) => (s.fov = v));
   bind("vol", s.volume, (v) => `${Math.round(v * 100)}%`, (v) => { s.volume = v; sfx.volume = v; });
   bind("lag", Number($<HTMLInputElement>("lag").value), (v) => `${v} ms`, (v) => game?.setFakeLag(v));
+  const ann = $<HTMLInputElement>("announcer");
+  ann.checked = s.announcer;
+  ann.onchange = () => { s.announcer = ann.checked; announcer.enabled = ann.checked; saveSettings(s); };
   show("settings");
 }
 $("settings-done").onclick = () => {

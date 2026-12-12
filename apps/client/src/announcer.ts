@@ -1,0 +1,60 @@
+/** Match announcer: short original lines spoken with the browser's speech synthesis. */
+export type Line =
+  | "start" | "lead" | "lost" | "double" | "triple" | "multi" | "streak3" | "streak5" | "streak7"
+  | "headshot" | "lastkill" | "win" | "lose" | "draw" | "revenge" | "firstblood";
+
+const TEXT: Record<Line, string[]> = {
+  start: ["Lock and load.", "Match live. Move up."],
+  lead: ["We have the lead."],
+  lost: ["Lead lost. Push back."],
+  double: ["Double down!"],
+  triple: ["Triple threat!"],
+  multi: ["Wipeout!"],
+  streak3: ["Three and counting."],
+  streak5: ["Five straight. On fire."],
+  streak7: ["Seven down. Untouchable."],
+  headshot: ["Clean shot."],
+  lastkill: ["One more takes it."],
+  win: ["Victory. Well fought."],
+  lose: ["Defeat. Regroup."],
+  draw: ["Dead even."],
+  revenge: ["Payback."],
+  firstblood: ["First down."],
+};
+
+export class Announcer {
+  enabled = true;
+  private voice: SpeechSynthesisVoice | null = null;
+  private last = 0;
+
+  constructor() {
+    const pick = () => {
+      const voices = speechSynthesis.getVoices();
+      this.voice = voices.find((v) => /en[-_](US|GB)/i.test(v.lang) && /male|daniel|alex|google uk english male/i.test(v.name))
+        ?? voices.find((v) => v.lang.startsWith("en")) ?? null;
+    };
+    if (typeof speechSynthesis !== "undefined") {
+      pick();
+      speechSynthesis.addEventListener?.("voiceschanged", pick);
+    }
+  }
+
+  say(line: Line, volume = 0.8) {
+    if (!this.enabled || typeof speechSynthesis === "undefined") return;
+    const now = performance.now();
+    // Bigger moments interrupt smaller ones; otherwise do not talk over ourselves.
+    const big = line === "win" || line === "lose" || line === "draw" || line === "multi" || line === "streak7";
+    if (!big && now - this.last < 1200) return;
+    this.last = now;
+    if (big) speechSynthesis.cancel();
+    const options = TEXT[line];
+    const u = new SpeechSynthesisUtterance(options[Math.floor(Math.random() * options.length)]);
+    if (this.voice) u.voice = this.voice;
+    u.rate = 1.05;
+    u.pitch = 0.8;
+    u.volume = volume;
+    speechSynthesis.speak(u);
+  }
+}
+
+export const announcer = new Announcer();

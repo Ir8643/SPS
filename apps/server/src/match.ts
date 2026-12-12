@@ -406,6 +406,7 @@ export class Match extends DurableObject<Env> {
 
   private fire(p: Player, input: PlayerInput, shotIndex: number) {
     const w = activeWeapon(p.weapon);
+    p.lastShotAt = this.now;
     const eye: Vec3 = { x: p.move.pos.x, y: p.move.pos.y + eyeHeight(p.move), z: p.move.pos.z };
     const moving = Math.hypot(p.move.vel.x, p.move.vel.z) > 1;
     const targets = this.rewound(input.viewTick, p);
@@ -651,6 +652,7 @@ export class Match extends DurableObject<Env> {
       score: p.score,
       level: this.mode === "teamgungame" ? this.teamScore[p.team as 0 | 1] : p.level,
       ping: p.bot ? 0 : p.ping,
+      loud: this.now - p.lastShotAt < 1.6 && !p.mods.ghost,
     }));
     const events = this.events;
     this.events = [];
