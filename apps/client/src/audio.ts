@@ -119,6 +119,12 @@ export class Sfx {
       setTimeout(() => { src.stop(); lfo.stop(); hum?.stop(); }, 600);
     };
   }
+  /** Falling-shell whistle, quieter with distance. */
+  whistle(distance = 0) { const far = Math.max(0.2, 1 - distance / 45); this.tone(1800, 0.9, 0.12 * far, "sine", 0, 500); }
+  streak(friendly: boolean) {
+    if (friendly) { this.tone(660, 0.12, 0.25, "triangle"); this.tone(990, 0.2, 0.25, "triangle", 0.12); }
+    else { this.tone(440, 0.25, 0.25, "sawtooth"); this.tone(330, 0.35, 0.25, "sawtooth", 0.25); }
+  }
   slide() { this.burst(800, 0.4, 0.5, 0.25); }
   click() { this.tone(700, 0.03, 0.15, "square"); }
   countdown(final: boolean) { this.tone(final ? 1100 : 660, 0.15, 0.3, "sine"); }

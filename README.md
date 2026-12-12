@@ -73,6 +73,8 @@ Characters, guns and the premade-kit maps use free CC0 art; see [CREDITS.md](CRE
 | Lethal / tactical (grenades, traps) | G / Q |
 | Scoreboard / net debug | Tab / F3 |
 
+**Scorestreaks** come from kills without dying: 4 gives a **Pulse Scan** (your team sees every enemy on the radar for 12 s) and 7 calls a **Mortar Barrage** (8 shells on enemy positions, with red warning rings first).
+
 **Phones and tablets** get touch controls automatically (or add `?touch` to the URL): drag on the left to move (push to the edge to sprint), drag on the right or from the fire button to look, and thumb buttons for fire, aim, jump, slide, reload, swap, melee and gear. Landscape works best.
 
 Your **profile** tracks career stats and XP in the browser, and finishing challenges unlocks **calling cards** that other players see in the lobby and when you take them out.

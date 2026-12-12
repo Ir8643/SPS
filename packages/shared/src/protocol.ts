@@ -6,13 +6,15 @@ import type { WeaponState } from "./weaponState.ts";
 import { WEAPONS, type WeaponId } from "./weapons.ts";
 import { GEAR, type GearId, type LethalId, type TacticalId } from "./gear.ts";
 import { ZONE_NAMES } from "./hazards.ts";
+import { STREAKS, type StreakId } from "./streaks.ts";
 
 /** What a kill or hit came from. */
-export type KillSource = WeaponId | GearId | "barrel" | "fire" | "shock";
+export type KillSource = WeaponId | GearId | "barrel" | "fire" | "shock" | "mortar";
 export function sourceName(id: KillSource): string {
   if (id in WEAPONS) return WEAPONS[id as WeaponId].name;
   if (id in GEAR) return GEAR[id as GearId].name;
   if (id === "barrel") return "Explosive barrel";
+  if (id === "mortar") return STREAKS.mortar.name;
   return ZONE_NAMES[id as "fire" | "shock"];
 }
 
@@ -65,6 +67,8 @@ export interface NetPlayer {
 export type GameEvent =
   | { e: "shot"; by: string; from: Vec3; to: Vec3; weapon: WeaponId }
   | { e: "hit"; by: string; target: string; zone: string; dmg: number; kill: boolean }
+  | { e: "streak"; by: string; kind: StreakId }
+  | { e: "mortar"; at: Vec3; in: number }
   | { e: "kill"; killer: string; victim: string; weapon: KillSource; headshot: boolean; trick: boolean }
   | { e: "boom"; at: Vec3; size?: number }
   | { e: "throw"; by: string; gear: GearId }
@@ -91,6 +95,8 @@ export interface WorldState {
   smoke: Array<{ p: [number, number, number]; r: number; left: number }>;
   /** Prop indices of barrels that are currently blown up. */
   down: number[];
+  /** Active Pulse Scans: whose radar shows every enemy, and for how long. */
+  pulses: Array<{ team: number; owner: string; left: number }>;
 }
 
 export interface MatchResult {

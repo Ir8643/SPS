@@ -2,7 +2,7 @@ import * as THREE from "three";
 import {
   MAPS, MODES, PLAYER, TICK_RATE, TICK_SECONDS,
   activeWeapon, cloneMove, cloneWeapon, emptyInput, eyeHeight, lookDir, newMoveState, newWeaponState,
-  playerHeight, rayWorld, sourceName, GEAR, WEAPONS, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
+  playerHeight, rayWorld, sourceName, GEAR, WEAPONS, STREAKS, nextStreak, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type Vec3, type WeaponState,
 } from "@sps/shared";
@@ -445,6 +445,20 @@ export class Game {
       case "melee":
         if (e.by !== this.myId) this.sfx.swing();
         break;
+      case "streak": {
+        const def = STREAKS[e.kind];
+        const mine = e.by === this.myId;
+        const friendly = mine || (MODES[this.mode].teams && this.teamOf(e.by) === this.teamOf(this.myId));
+        if (mine) this.hud.medal(def.name, "Scorestreak ready");
+        else this.hud.message(`${friendly ? "Friendly" : "<span style=\"color:#f87171\">Enemy</span>"} ${esc(def.name)}${e.kind === "mortar" && !friendly ? " incoming! Move!" : ""}`, 2.5);
+        this.hud.killfeed(`<b class="${friendly ? "ally" : "enemy"}">${esc(this.playerName(e.by))}</b> <span class="weap">called in ${esc(def.name)}</span>`);
+        announcer.say(`${e.kind}${friendly ? "Friendly" : "Enemy"}` as "pulseFriendly");
+        this.sfx.streak(friendly);
+        break;
+      }
+      case "mortar":
+        this.mortarMarker(e.at, e.in);
+        break;
       case "msg":
         this.hud.killfeed(`<span class="weap">${esc(e.text)}</span>`);
         break;
@@ -530,6 +544,24 @@ export class Game {
     spark.position.set(to.x, to.y, to.z);
     this.scene.add(spark);
     this.fx.push({ obj: spark, life: 0.2, max: 0.2, update: (t) => { (spark.material as THREE.MeshBasicMaterial).opacity = t; spark.scale.setScalar(1 + (1 - t) * 2); } });
+  }
+
+  /** Red ring on the ground where a mortar shell will land, with an incoming whistle. */
+  private mortarMarker(at: Vec3, inSec: number) {
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(STREAKS.mortar.radius * 0.85, STREAKS.mortar.radius, 40), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(at.x, 0.06, at.z);
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.25, depthWrite: false }));
+    fill.position.z = 0.001;
+    ring.add(fill);
+    this.scene.add(ring);
+    this.fx.push({ obj: ring, life: inSec, max: inSec, update: (t) => {
+      fill.scale.setScalar(STREAKS.mortar.radius * 0.85 * (1 - t));
+      ringMat.opacity = 0.5 + Math.sin(performance.now() / 70) * 0.3;
+    } });
+    const d = Math.hypot(at.x - this.move.pos.x, at.z - this.move.pos.z);
+    if (d < 40) setTimeout(() => this.sfx.whistle(d), Math.max(0, (inSec - 0.9) * 1000));
   }
 
   private explosion(at: Vec3, color = 0xff8a3d, size = 1) {
@@ -653,7 +685,11 @@ export class Game {
     const leader = [...this.latest].sort((a, b) => b.level - a.level)[0];
     this.hud.vitals(this.alive ? this.hp : 0, this.weapon);
     this.hud.gear(this.gearSelf, this.stun);
-    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, this.teamOf(this.myId), MODES[this.mode].teams);
+    const myTeam = this.teamOf(this.myId);
+    const pulse = (this.world?.pulses ?? []).some((p) => (MODES[this.mode].teams ? p.team === myTeam : p.owner === this.myId));
+    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse);
+    const next = nextStreak(this.streak);
+    this.hud.streak(next ? `${next.name} ${this.streak}/${next.kills}` : "");
     this.nameplates();
     this.trackScore();
     if (this.phase === "playing" && this.lastPhase !== "playing") announcer.say("start");
