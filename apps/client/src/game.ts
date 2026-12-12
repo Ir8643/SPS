@@ -18,6 +18,8 @@ import { Radar } from "./radar.ts";
 import { announcer } from "./announcer.ts";
 import { emptyMatchStats, type MatchStats } from "./profile.ts";
 import { ViewModel } from "./viewmodel.ts";
+import { mergeStatic } from "./merge.ts";
+import { DynamicResolution, resolveQuality, type QualityPreset } from "./quality.ts";
 import { tickCamo } from "./camo.ts";
 import { TOUCH, TouchControls } from "./touch.ts";
 
@@ -76,6 +78,11 @@ export class Game {
   // Input
   private keys = new Set<string>();
   private particles: Particles | null = null;
+  private readonly quality: QualityPreset;
+  private readonly dynRes: DynamicResolution;
+  /** Fixed set of explosion lights, reused, so the light count never changes mid-match. */
+  private lightPool: THREE.PointLight[] = [];
+  private nextLight = 0;
   private stopAmbience: () => void = () => {};
   private touch: TouchControls | null = TOUCH ? new TouchControls() : null;
   private touchActive = false;
@@ -131,10 +138,12 @@ export class Game {
   ) {
     this.map = MAPS[mapId];
     this.mods = perkMods(validPerks(settings.perks));
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2));
+    this.quality = resolveQuality(settings.quality);
+    this.dynRes = new DynamicResolution(this.quality);
+    this.renderer = new THREE.WebGLRenderer({ antialias: this.quality.antialias, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(this.dynRes.dpr);
     this.renderer.setSize(innerWidth, innerHeight);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = this.quality.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.autoClear = false;
     this.renderer.domElement.id = "game-canvas";
@@ -142,19 +151,24 @@ export class Game {
 
     this.camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 400);
     this.camera.rotation.order = "YXZ";
-    this.scene.add(buildMap(this.map));
+    const mapMesh = buildMap(this.map);
+    mergeStatic(mapMesh);
+    this.scene.add(mapMesh);
     this.radar = new Radar(this.map);
     this.hud.root.appendChild(this.radar.canvas);
     if (this.touch) { this.touch.root.hidden = true; this.hud.root.appendChild(this.touch.root); }
-    this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId));
+    this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId), this.quality.lights > 0);
     this.scene.add(this.worldFx.root);
     void loadAssets().then(() => {
       if (!this.running) return;
       const props = buildProps(this.map);
+      // Barrels can be blown up and hidden, so they stay separate; everything else is baked.
+      mergeStatic(props, (o) => !!o.userData.dynamic);
       this.scene.add(props);
       this.worldFx.setProps(props);
     });
-    this.particles = applyAtmosphere(this.scene, this.map).particles;
+    this.particles = applyAtmosphere(this.scene, this.map, this.quality).particles;
+    for (let i = 0; i < this.quality.lights; i++) { const l = new THREE.PointLight(0xff9a40, 0, 15); this.lightPool.push(l); this.scene.add(l); }
     this.stopAmbience = this.sfx.ambience(ATMO[this.map.id].ambience);
     this.vmScene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2.2));
     const key = new THREE.DirectionalLight(0xffffff, 1.5);
@@ -576,10 +590,10 @@ export class Game {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
     const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat);
     ball.position.set(at.x, at.y, at.z);
-    const light = new THREE.PointLight(0xff9a40, 30, 15);
-    ball.add(light);
+    const light = this.lightPool.length ? this.lightPool[this.nextLight++ % this.lightPool.length]! : null;
+    light?.position.set(at.x, at.y + 0.5, at.z);
     this.scene.add(ball);
-    this.fx.push({ obj: ball, life: 0.6, max: 0.6, update: (t) => { ball.scale.setScalar((0.5 + (1 - t) * 4) * size); mat.opacity = t; light.intensity = 30 * t; } });
+    this.fx.push({ obj: ball, life: 0.6, max: 0.6, update: (t) => { ball.scale.setScalar((0.5 + (1 - t) * 4) * size); mat.opacity = t; if (light) light.intensity = 30 * t; } });
   }
 
   // ------------------------------------------------------------- loop
@@ -633,6 +647,8 @@ export class Game {
     this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-4)) * 0.05;
     this.acc += dt;
     this.pollTouch();
+    const dpr = this.dynRes.update(dt);
+    if (dpr !== null) this.renderer.setPixelRatio(dpr);
     while (this.acc >= TICK_SECONDS) {
       if (this.phase === "playing" || this.phase === "countdown") this.tickLocal();
       this.acc -= TICK_SECONDS;
@@ -700,6 +716,8 @@ export class Game {
     this.viewmodel.root.visible = (this.alive && !scoped) || !!kcp;
     if (kcp) this.viewmodel.update(0, kcp.ads ? 1 : 0, 0, 0, false, false, 0, 0);
 
+    this.renderer.info.autoReset = false;
+    this.renderer.info.reset();
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
     this.renderer.clearDepth();
@@ -710,6 +728,7 @@ export class Game {
     const leader = [...this.latest].sort((a, b) => b.level - a.level)[0];
     this.hud.vitals(this.alive ? this.hp : 0, this.weapon);
     this.hud.gear(this.gearSelf, this.stun);
+    if (this.touch && this.gearSelf) this.touch.setCounts(this.gearSelf.lethal.n, this.gearSelf.tactical.n);
     const myTeam = this.teamOf(this.myId);
     const pulse = (this.world?.pulses ?? []).some((p) => (MODES[this.mode].teams ? p.team === myTeam : p.owner === this.myId));
     const zone = this.world?.zone ?? null;
@@ -737,6 +756,7 @@ export class Game {
     if (!this.alive && this.phase === "playing" && this.respawnIn > 0) this.hud.message(`Respawning in ${Math.ceil(this.respawnIn)}`, 0.2);
     this.hud.debugInfo(this.showDebug
       ? `fps ${this.fps.toFixed(0)}  ping ${this.conn.rtt.toFixed(0)} ms  fake lag ${this.conn.fakeLagMs} ms\n` +
+        `draws ${this.renderer.info.render.calls}  tris ${(this.renderer.info.render.triangles / 1000).toFixed(0)}k  dpr ${this.dynRes.dpr.toFixed(2)}  geo ${this.renderer.info.memory.geometries} tex ${this.renderer.info.memory.textures}\n` +
         `server tick ${this.serverTickNow().toFixed(0)}  render tick ${this.renderTick().toFixed(1)}\n` +
         `unacked inputs ${this.pending.length}  last correction ${(this.lastCorrection * 100).toFixed(1)} cm\n` +
         `speed ${speed.toFixed(2)} m/s  ${this.move.grounded ? "ground" : "air"}${this.move.slide > 0 ? " slide" : ""}${this.move.tac > 0 ? " tac" : this.move.sprinting ? " sprint" : ""}${this.move.mantle >= 0 ? " mantle" : ""}`

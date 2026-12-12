@@ -15,7 +15,15 @@ import { Connection } from "./net.ts";
 import { MenuBackdrop } from "./backdrop.ts";
 import { CAMOS, camoHow, camoSwatch, camoUnlocked } from "./camo.ts";
 import { TOUCH } from "./touch.ts";
+import { IS_IOS, resolveQuality } from "./quality.ts";
 document.body.classList.toggle("touch", TOUCH);
+// iOS: sound and speech only start from a user gesture; pinch-zoom gestures would fight the controls.
+const unlockAudio = () => { sfx.unlock(); announcer.unlock(); removeEventListener("pointerdown", unlockAudio); removeEventListener("keydown", unlockAudio); };
+addEventListener("pointerdown", unlockAudio);
+addEventListener("keydown", unlockAudio);
+for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+const standalone = (navigator as Navigator & { standalone?: boolean }).standalone || matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
+if (IS_IOS && !standalone) queueMicrotask(() => { document.getElementById("ios-tip")!.hidden = false; });
 import { CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
 import { loadSettings, saveSettings, type Settings } from "./settings.ts";
 
@@ -38,7 +46,10 @@ let settingsReturn: "menu" | "pause" | "lobby" = "menu";
 let pendingBots = 0;
 
 type ScreenId = "menu" | "lobby" | "pause" | "settings" | "controls" | "end" | "profile" | null;
+let backdrop: MenuBackdrop | null = null;
 function show(screen: ScreenId) {
+  // One WebGL scene at a time: phones have little GPU memory to spare.
+  if (screen === "menu" && !backdrop) backdrop = new MenuBackdrop($("menu"), "downtown", resolveQuality(settings.quality));
   for (const id of ["menu", "lobby", "pause", "settings", "controls", "end", "profile"]) $(id).hidden = id !== screen;
   document.body.classList.toggle("unlocked", screen === null && !!game && !game.locked);
 }
@@ -147,6 +158,8 @@ function onServer(m: ServerMessage) {
 function startGame(mode: LobbyState["mode"], map: LobbyState["map"]) {
   if (!conn) return;
   game?.dispose();
+  backdrop?.dispose();
+  backdrop = null;
   game = new Game(conn, myId, mode, map, settings, sfx, hud, () => { if (game && lobby?.phase !== "ended") show("pause"); });
   game.setFakeLag(Number($<HTMLInputElement>("lag").value));
   if (lobby) for (const p of lobby.players) { game.names.set(p.id, p.name); game.cards.set(p.id, p.card ?? "dawn"); }
@@ -396,7 +409,7 @@ $("change-card").onclick = () => { renderProfile(); show("profile"); };
 $("profile-done").onclick = () => show("menu");
 nameInput.addEventListener("input", () => renderProfile());
 renderProfile();
-new MenuBackdrop($("menu"));
+show("menu");
 
 // ------------------------------------------------------------ pause and settings
 
@@ -421,6 +434,9 @@ function openSettings(from: typeof settingsReturn) {
   const ann = $<HTMLInputElement>("announcer");
   ann.checked = s.announcer;
   ann.onchange = () => { s.announcer = ann.checked; announcer.enabled = ann.checked; saveSettings(s); };
+  const ql = $<HTMLSelectElement>("quality");
+  ql.value = s.quality;
+  ql.onchange = () => { s.quality = ql.value as Settings["quality"]; saveSettings(s); $("quality-note").hidden = !game; };
   const kc = $<HTMLInputElement>("killcam-opt");
   kc.checked = s.killcam;
   kc.onchange = () => { s.killcam = kc.checked; saveSettings(s); game?.applySettings(s); };

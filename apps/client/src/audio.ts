@@ -26,6 +26,17 @@ export class Sfx {
     return this.ctx;
   }
 
+  /** Call from a tap or key press: iOS keeps audio muted until then. */
+  unlock() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const b = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.connect(ctx.destination);
+    src.start(0);
+  }
+
   private burst(freq: number, q: number, dur: number, gain: number, pan = 0, delay = 0) {
     const ctx = this.ensure();
     if (!ctx || !this.noise || !this.master) return;

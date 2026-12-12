@@ -47,6 +47,14 @@ export class Announcer {
     }
   }
 
+  /** iOS only allows speech after a first utterance inside a user gesture. */
+  unlock() {
+    if (typeof speechSynthesis === "undefined") return;
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    speechSynthesis.speak(u);
+  }
+
   say(line: Line, volume = 0.8) {
     if (!this.enabled || typeof speechSynthesis === "undefined") return;
     const now = performance.now();

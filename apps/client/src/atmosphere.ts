@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { GameMap, MapId } from "@sps/shared";
+import { mergeStatic } from "./merge.ts";
 
 /** Per-map mood: sky gradient, sun, fog, a skyline past the walls, and drifting particles. */
 export interface Atmo {
@@ -55,7 +56,7 @@ function skyDome(a: Atmo): THREE.Mesh {
 }
 
 /** Silhouettes beyond the arena walls, so the map does not end in a void. */
-function skyline(map: GameMap, a: Atmo): THREE.Group {
+function skyline(map: GameMap, a: Atmo, detail: number): THREE.Group {
   const g = new THREE.Group();
   const col = new THREE.Color(a.horizon).lerp(new THREE.Color(a.top), 0.35).multiplyScalar(0.62);
   const mat = new THREE.MeshLambertMaterial({ color: col });
@@ -64,7 +65,7 @@ function skyline(map: GameMap, a: Atmo): THREE.Group {
   let seed = map.id.length * 977;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const r0 = map.half + 14;
-  const count = a.skyline === "hills" ? 40 : 56;
+  const count = Math.round((a.skyline === "hills" ? 40 : 56) * Math.max(0.5, detail));
   for (let i = 0; i < count; i++) {
     const ang = (i / count) * Math.PI * 2 + rnd() * 0.08;
     const r = r0 + (a.skyline === "hills" ? 25 : 0) + rnd() * 30;
@@ -97,8 +98,8 @@ export class Particles {
   readonly points: THREE.Points;
   private vel: Float32Array;
   private readonly n: number;
-  constructor(private readonly kind: NonNullable<Atmo["particles"]>, private readonly half: number) {
-    this.n = kind === "embers" ? 260 : 420;
+  constructor(private readonly kind: NonNullable<Atmo["particles"]>, private readonly half: number, detail = 1) {
+    this.n = Math.round((kind === "embers" ? 260 : 420) * detail);
     const pos = new Float32Array(this.n * 3);
     this.vel = new Float32Array(this.n * 3);
     for (let i = 0; i < this.n; i++) {
@@ -132,22 +133,24 @@ export class Particles {
 }
 
 /** Adds sky, fog, skyline and lights for a map; returns the sun and optional particles. */
-export function applyAtmosphere(scene: THREE.Scene, map: GameMap): { sun: THREE.DirectionalLight; particles: Particles | null } {
+export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: boolean; shadowSize: number; detail: number } = { shadows: true, shadowSize: 2048, detail: 1 }): { sun: THREE.DirectionalLight; particles: Particles | null } {
   const a = ATMO[map.id];
   scene.background = new THREE.Color(a.horizon);
   scene.fog = new THREE.Fog(a.horizon, a.fogNear, map.half * 4.5);
   scene.add(skyDome(a));
-  scene.add(skyline(map, a));
+  const sky = skyline(map, a, q.detail);
+  mergeStatic(sky);
+  scene.add(sky);
   scene.add(new THREE.HemisphereLight(new THREE.Color(a.top).lerp(new THREE.Color(0xffffff), 0.6), 0x40403a, a.hemi));
   const sun = new THREE.DirectionalLight(a.sun, a.sunIntensity);
   sun.position.set(...a.sunDir);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = q.shadows;
+  if (q.shadows) sun.shadow.mapSize.set(q.shadowSize, q.shadowSize);
   const s = map.half + 4;
   Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 140 });
   sun.shadow.bias = -0.0005;
   scene.add(sun);
-  const particles = a.particles ? new Particles(a.particles, map.half) : null;
+  const particles = a.particles && q.detail > 0.2 ? new Particles(a.particles, map.half, q.detail) : null;
   if (particles) scene.add(particles.points);
   return { sun, particles };
 }
