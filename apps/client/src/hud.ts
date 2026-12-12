@@ -1,3 +1,4 @@
+import { cardUrl } from "./profile.ts";
 import { GEAR, MODES, PLAYER, weapon, type GearCount, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -115,6 +116,12 @@ export class Hud {
     this.feed.prepend(el);
     while (this.feed.children.length > 5) this.feed.lastChild?.remove();
     setTimeout(() => el.remove(), 6000);
+  }
+
+  /** Death banner with the killer's calling card. */
+  killedBy(name: string, source: string, card: string | null) {
+    const img = card ? `<img class="killcard" src="${cardUrl(card, name, 0, 360)}" alt="">` : "";
+    this.message(`${img}<div>Killed by <b>${esc(name)}</b> &middot; ${esc(source)}</div>`, 3);
   }
 
   message(text: string, seconds = 2) {

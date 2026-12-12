@@ -25,6 +25,8 @@ export interface LobbyPlayer {
   ready: boolean;
   bot: boolean;
   host: boolean;
+  /** Calling card id (cosmetic). */
+  card?: string;
 }
 
 export interface LobbyState {
@@ -99,7 +101,7 @@ export interface MatchResult {
 
 /** Client -> server */
 export type ClientMessage =
-  | { t: "hello"; name: string; token?: string }
+  | { t: "hello"; name: string; token?: string; card?: string }
   | { t: "inputs"; inputs: PlayerInput[] }
   | { t: "loadout"; primary: WeaponId; secondary: WeaponId; lethal?: LethalId; tactical?: TacticalId; perks?: string[] }
   | { t: "team"; team: number }

@@ -10,20 +10,43 @@
   <body>
     <!-- Menus -->
     <div id="menu" class="screen">
-      <div class="panel home">
-        <h1>SPS<span>3v3 arena shooter</span></h1>
-        <label>Callsign <input id="name" maxlength="16" placeholder="Your name" autocomplete="nickname" /></label>
-        <button id="quick" class="primary">Quick play vs bots</button>
-        <button id="create">Create private match</button>
-        <div class="row"><input id="code" maxlength="32" placeholder="Match code" /><button id="join">Join</button></div>
-        <div class="row small">
-          <button id="open-settings" class="ghost">Settings</button>
-          <button id="open-controls" class="ghost">Controls</button>
-          <button id="signin" class="ghost" hidden>Sign in</button>
+      <div class="home-wrap">
+        <div class="home-left">
+          <h1>SPS<span>3v3 arena shooter</span></h1>
+          <label>Callsign <input id="name" maxlength="16" placeholder="Your name" autocomplete="nickname" /></label>
+          <button id="quick" class="primary big">Quick play vs bots</button>
+          <button id="create">Create private match</button>
+          <div class="row"><input id="code" maxlength="32" placeholder="Match code" /><button id="join">Join</button></div>
+          <div class="row small">
+            <button id="open-profile" class="ghost">Profile</button>
+            <button id="open-settings" class="ghost">Settings</button>
+            <button id="open-controls" class="ghost">Controls</button>
+          </div>
+          <p id="menu-error" class="error"></p>
         </div>
-        <div id="account" class="muted"></div>
-        <div id="leaderboard"></div>
-        <p id="menu-error" class="error"></p>
+        <div class="home-right">
+          <div class="profile-mini">
+            <canvas id="my-card" width="600" height="200"></canvas>
+            <div class="xpbar"><i id="my-xp"></i></div>
+            <div id="my-summary" class="muted"></div>
+            <div class="row"><button id="change-card" class="ghost tiny">Change calling card</button><button id="signin" class="ghost tiny" hidden>Sign in</button></div>
+            <div id="account" class="muted"></div>
+          </div>
+          <div id="leaderboard"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="profile" class="screen" hidden>
+      <div class="panel">
+        <h2>Profile</h2>
+        <canvas id="profile-card" width="900" height="300"></canvas>
+        <div class="xpbar"><i id="profile-xp"></i></div>
+        <div id="profile-level" class="muted"></div>
+        <div id="profile-stats" class="statgrid"></div>
+        <h3>Calling cards</h3>
+        <div id="card-grid" class="cardgrid"></div>
+        <div class="row end"><button id="profile-done" class="primary">Done</button></div>
       </div>
     </div>
 
@@ -110,6 +133,7 @@
       <div class="panel">
         <h2 id="end-title"></h2>
         <div id="end-board"></div>
+        <div id="end-progress"></div>
         <p class="muted">Back to the lobby in a few seconds.</p>
       </div>
     </div>
