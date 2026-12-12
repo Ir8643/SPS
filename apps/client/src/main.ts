@@ -421,6 +421,9 @@ function openSettings(from: typeof settingsReturn) {
   const ann = $<HTMLInputElement>("announcer");
   ann.checked = s.announcer;
   ann.onchange = () => { s.announcer = ann.checked; announcer.enabled = ann.checked; saveSettings(s); };
+  const kc = $<HTMLInputElement>("killcam-opt");
+  kc.checked = s.killcam;
+  kc.onchange = () => { s.killcam = kc.checked; saveSettings(s); game?.applySettings(s); };
   show("settings");
 }
 $("settings-done").onclick = () => {
