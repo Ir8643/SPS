@@ -17,6 +17,7 @@ import { Radar } from "./radar.ts";
 import { announcer } from "./announcer.ts";
 import { emptyMatchStats, type MatchStats } from "./profile.ts";
 import { ViewModel } from "./viewmodel.ts";
+import { TOUCH, TouchControls } from "./touch.ts";
 
 /** Test hook: `?autotest` accepts input without pointer lock (headless browsers). */
 const FORCE_LOCK = new URLSearchParams(location.search).has("autotest");
@@ -71,6 +72,8 @@ export class Game {
 
   // Input
   private keys = new Set<string>();
+  private touch: TouchControls | null = TOUCH ? new TouchControls() : null;
+  private touchActive = false;
   private mouse = { left: false, right: false };
   private reloadPressed = false;
   private meleePressed = false;
@@ -124,7 +127,7 @@ export class Game {
     this.map = MAPS[mapId];
     this.mods = perkMods(validPerks(settings.perks));
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2));
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -137,6 +140,7 @@ export class Game {
     this.scene.add(buildMap(this.map));
     this.radar = new Radar(this.map);
     this.hud.root.appendChild(this.radar.canvas);
+    if (this.touch) { this.touch.root.hidden = true; this.hud.root.appendChild(this.touch.root); }
     this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId));
     this.scene.add(this.worldFx.root);
     void loadAssets().then(() => {
@@ -222,8 +226,40 @@ export class Game {
     canvas.addEventListener("click", () => this.lock());
   }
 
-  get locked() { return document.pointerLockElement === this.renderer.domElement || FORCE_LOCK; }
-  lock() { void this.renderer.domElement.requestPointerLock?.(); }
+  get locked() { return document.pointerLockElement === this.renderer.domElement || FORCE_LOCK || this.touchActive; }
+  lock() {
+    if (this.touch) {
+      this.touchActive = true;
+      this.touch.root.hidden = false;
+      document.body.classList.remove("unlocked");
+      if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.("landscape")).catch(() => {});
+      return;
+    }
+    void this.renderer.domElement.requestPointerLock?.();
+  }
+
+  /** Apply touch look and one-shot buttons once per frame. */
+  private pollTouch() {
+    const t = this.touch;
+    if (!t || !this.touchActive) return;
+    const [dx, dy] = t.takeLook();
+    const zoom = 1 + (activeWeapon(this.weapon).zoom - 1) * this.weapon.ads;
+    const k = (0.0042 * this.settings.sensitivity / zoom) * (this.stun > 0 ? 0.45 : 1);
+    this.yaw -= dx * k;
+    this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * k));
+    if (t.take("reload")) this.reloadPressed = true;
+    if (t.take("melee")) this.meleePressed = true;
+    if (t.take("swap")) this.wantSlot = 1 - this.wantSlot;
+    if (t.take("lethal")) this.lethalPressed = true;
+    if (t.take("tactical")) this.tacticalPressed = true;
+    if (t.take("board")) this.showBoard = !this.showBoard;
+    if (t.take("pause")) {
+      this.touchActive = false;
+      t.reset();
+      t.root.hidden = true;
+      this.onPause();
+    }
+  }
   applySettings(s: Settings) { this.settings = s; this.sfx.volume = s.volume; this.mods = perkMods(validPerks(s.perks)); }
   setFakeLag(ms: number) { this.conn.fakeLagMs = ms; this.conn.fakeJitterMs = ms > 0 ? ms * 0.1 : 0; }
 
@@ -232,6 +268,8 @@ export class Game {
     const input = emptyInput(++this.seq);
     input.forward = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0);
     input.right = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0);
+    const t = this.touchActive ? this.touch : null;
+    if (t) { input.forward = t.moveY; input.right = t.moveX; }
     input.yaw = this.yaw;
     input.pitch = this.pitch;
     input.jump = k.has("Space");
@@ -244,6 +282,13 @@ export class Game {
     input.slot = this.wantSlot;
     input.lethal = this.lethalPressed;
     input.tactical = this.tacticalPressed;
+    if (t) {
+      input.jump ||= t.held.jump;
+      input.crouch ||= t.held.crouch;
+      input.sprint ||= t.sprint;
+      input.fire ||= t.held.fire;
+      input.ads ||= t.held.ads;
+    }
     this.lethalPressed = false;
     this.tacticalPressed = false;
     input.viewTick = this.renderTick();
@@ -541,6 +586,7 @@ export class Game {
     this.last = now;
     this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-4)) * 0.05;
     this.acc += dt;
+    this.pollTouch();
     while (this.acc >= TICK_SECONDS) {
       if (this.phase === "playing" || this.phase === "countdown") this.tickLocal();
       this.acc -= TICK_SECONDS;
@@ -659,6 +705,7 @@ export class Game {
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.radar.canvas.remove();
+    this.touch?.dispose();
     for (const el of this.plateEls.values()) el.remove();
   }
 }
