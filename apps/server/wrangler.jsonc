@@ -14,7 +14,13 @@
     "bindings": [{ "name": "MATCH", "class_name": "Match" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Match"] }],
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true,
+    // Export to Grafana Cloud via OTLP. Destinations are set up in the
+    // Cloudflare dashboard (Observability > Destinations).
+    "logs": { "enabled": true, "destinations": ["grafana-logs"] },
+    "traces": { "enabled": true, "destinations": ["grafana-traces"], "head_sampling_rate": 1 }
+  },
   // Public, browser-safe Supabase settings (project "SPS"). The service role
   // key is a Worker secret set by CI, never stored here.
   "vars": {
