@@ -1,5 +1,6 @@
 import type { Vec3 } from "./math.ts";
 import { mirrorProps, propColliders, type Prop } from "./props.ts";
+import type { Zone } from "./hazards.ts";
 
 export interface Box {
   min: Vec3;
@@ -20,6 +21,8 @@ export interface GameMap {
   ground: number;
   /** Premade models placed in the map; their colliders are already in boxes. */
   props?: Prop[];
+  /** Ground hazards. */
+  zones?: Zone[];
   /** Credit line shown in the lobby for maps built from premade kits. */
   credit?: string;
 }
@@ -128,6 +131,11 @@ const terminal: GameMap = {
     ]),
     b(-1, 0, 3, 1, 1.1, 0, "cover", C_CONCRETE),
   ],
+  // Live third rails between the platforms: jump or slide over them.
+  zones: [
+    { kind: "shock", min: { x: -25, z: -1.8 }, max: { x: 25, z: -1.3 }, dps: 90 },
+    { kind: "shock", min: { x: -25, z: 1.3 }, max: { x: 25, z: 1.8 }, dps: 90 },
+  ],
   spawns: [
     [{ x: -22, y: 1.1, z: -16 }, { x: -18, y: 1.1, z: -19 }, { x: -22, y: 1.1, z: -12 }, { x: 20, y: 0, z: -9 }, { x: -23, y: 0, z: -4 }, { x: 0, y: 1.1, z: -20 }],
     [{ x: 22, y: 1.1, z: 16 }, { x: 18, y: 1.1, z: 19 }, { x: 22, y: 1.1, z: 12 }, { x: -20, y: 0, z: 9 }, { x: 23, y: 0, z: 4 }, { x: 0, y: 1.1, z: 20 }],
@@ -183,6 +191,10 @@ const TOON = "Toon Shooter Game Kit by Quaternius (CC0)";
 const outpost = propMap({
   id: "outpost", name: "Outpost", half: 30, sky: 0xcfd8dc, ground: 0x7a6a50, credit: TOON,
   boxes: perimeter(30, 5, C_DARK),
+  zones: [
+    { kind: "shock", min: { x: -13.5, z: 5 }, max: { x: -10.5, z: 8 }, dps: 70 },
+    { kind: "shock", min: { x: 10.5, z: -8 }, max: { x: 13.5, z: -5 }, dps: 70 },
+  ],
   spawns: [
     [{ x: -6, y: 0, z: -27 }, { x: 0, y: 0, z: -27 }, { x: 6, y: 0, z: -27 }, { x: -14, y: 0, z: -27 }, { x: 14, y: 0, z: -27 }, { x: 0, y: 0, z: -19 }],
     [{ x: 6, y: 0, z: 27 }, { x: 0, y: 0, z: 27 }, { x: -6, y: 0, z: 27 }, { x: 14, y: 0, z: 27 }, { x: -14, y: 0, z: 27 }, { x: 0, y: 0, z: 19 }],
@@ -243,6 +255,8 @@ const downtown = propMap({
     { id: "city:firehydrant", x: 15.5, z: -4 },
     { id: "city:bush", x: -15, z: -27 },
     { id: "city:bush", x: 15, z: -27 },
+    { id: "props:ExplodingBarrel", x: -27.5, z: -17 },
+    { id: "props:GasTank", x: 14.8, z: -18.5 },
   ]),
   { id: "city:building_H", x: 0, z: 0 },
 ]);
@@ -251,6 +265,7 @@ const downtown = propMap({
 const scrapyard = propMap({
   id: "scrapyard", name: "Scrapyard", half: 28, sky: 0xd9c7a7, ground: 0x6b5f4b, credit: TOON,
   boxes: perimeter(28, 5, C_DARK),
+  zones: [{ kind: "fire", min: { x: -1.4, z: -1.4 }, max: { x: 1.4, z: 1.4 }, dps: 60 }],
   spawns: [
     [{ x: -6, y: 0, z: -25 }, { x: 0, y: 0, z: -25 }, { x: 6, y: 0, z: -25 }, { x: -16, y: 0, z: -25 }, { x: 16, y: 0, z: -25 }, { x: 0, y: 0, z: -23 }],
     [{ x: 6, y: 0, z: 25 }, { x: 0, y: 0, z: 25 }, { x: -6, y: 0, z: 25 }, { x: 16, y: 0, z: 25 }, { x: -16, y: 0, z: 25 }, { x: 0, y: 0, z: 23 }],

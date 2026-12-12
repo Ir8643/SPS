@@ -70,9 +70,10 @@ export function buildMap(map: GameMap): THREE.Group {
 /** The premade models placed in a map. Call once the model packs have loaded. */
 export function buildProps(map: GameMap): THREE.Group {
   const group = new THREE.Group();
-  for (const p of map.props ?? []) {
+  for (const [i, p] of (map.props ?? []).entries()) {
     const model = propModel(p.id);
     if (!model) continue;
+    model.userData.prop = i;
     model.position.set(p.x, p.y ?? 0, p.z);
     model.rotation.y = ((p.rot ?? 0) * Math.PI) / 2;
     model.scale.setScalar(propScale(p));

@@ -1,4 +1,4 @@
-import { MODES, PLAYER, weapon, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
+import { GEAR, MODES, PLAYER, weapon, type GearCount, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -19,6 +19,11 @@ export class Hud {
   private debug = $<HTMLDivElement>("#debug");
   private scope = $<HTMLDivElement>("#scope");
   private popups = $<HTMLDivElement>("#popups");
+  private gearEl = $<HTMLDivElement>("#gear");
+  private flashEl = $<HTMLDivElement>("#flash");
+  private stunEl = $<HTMLDivElement>("#stun-vignette");
+  private flashT = 0;
+  private gearKey = "";
   private hitT = 0;
   private dmgT = 0;
   private centerT = 0;
@@ -56,6 +61,20 @@ export class Hud {
     this.cross.style.setProperty("--gap", `${Math.max(3, spreadPx)}px`);
     this.cross.style.opacity = hidden ? "0" : "1";
   }
+
+  /** Lethal and tactical counts next to the ammo, and the stun vignette. */
+  gear(g: { lethal: GearCount; tactical: GearCount } | null, stun: number) {
+    this.stunEl.style.opacity = stun > 0 ? String(Math.min(1, stun)) : "0";
+    if (!g) return;
+    const key = `${g.lethal.id}${g.lethal.n}${g.tactical.id}${g.tactical.n}`;
+    if (key === this.gearKey) return;
+    this.gearKey = key;
+    const slot = (k: string, c: GearCount) => `<div class="slot ${c.n ? "" : "empty"}"><kbd>${k}</kbd>${esc(GEAR[c.id].name)} <b>${c.n}</b></div>`;
+    this.gearEl.innerHTML = slot("G", g.lethal) + slot("Q", g.tactical);
+  }
+
+  /** White-out from a stun blast. */
+  flash(amount: number) { this.flashT = Math.max(this.flashT, Math.min(1, amount)); }
 
   scoped(on: boolean) { this.scope.style.display = on ? "block" : "none"; }
 
@@ -119,5 +138,7 @@ export class Hud {
     if ((this.dmgT -= dt) <= 0) this.dmg.style.opacity = "0";
     else this.dmg.style.opacity = String(Math.min(1, this.dmgT / 0.3));
     if ((this.centerT -= dt) <= 0) this.center.style.opacity = "0";
+    this.flashT = Math.max(0, this.flashT - dt * 0.8);
+    this.flashEl.style.opacity = String(this.flashT * 0.9);
   }
 }

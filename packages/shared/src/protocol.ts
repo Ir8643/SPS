@@ -3,7 +3,18 @@ import type { Vec3 } from "./math.ts";
 import type { ModeId } from "./modes.ts";
 import type { MoveState, PlayerInput } from "./movement.ts";
 import type { WeaponState } from "./weaponState.ts";
-import type { WeaponId } from "./weapons.ts";
+import { WEAPONS, type WeaponId } from "./weapons.ts";
+import { GEAR, type GearId, type LethalId, type TacticalId } from "./gear.ts";
+import { ZONE_NAMES } from "./hazards.ts";
+
+/** What a kill or hit came from. */
+export type KillSource = WeaponId | GearId | "barrel" | "fire" | "shock";
+export function sourceName(id: KillSource): string {
+  if (id in WEAPONS) return WEAPONS[id as WeaponId].name;
+  if (id in GEAR) return GEAR[id as GearId].name;
+  if (id === "barrel") return "Explosive barrel";
+  return ZONE_NAMES[id as "fire" | "shock"];
+}
 
 export type Phase = "lobby" | "countdown" | "playing" | "ended";
 
@@ -50,8 +61,10 @@ export interface NetPlayer {
 export type GameEvent =
   | { e: "shot"; by: string; from: Vec3; to: Vec3; weapon: WeaponId }
   | { e: "hit"; by: string; target: string; zone: string; dmg: number; kill: boolean }
-  | { e: "kill"; killer: string; victim: string; weapon: WeaponId; headshot: boolean; trick: boolean }
-  | { e: "boom"; at: Vec3 }
+  | { e: "kill"; killer: string; victim: string; weapon: KillSource; headshot: boolean; trick: boolean }
+  | { e: "boom"; at: Vec3; size?: number }
+  | { e: "throw"; by: string; gear: GearId }
+  | { e: "stun"; at: Vec3 }
   | { e: "melee"; by: string }
   | { e: "msg"; text: string };
 
@@ -60,6 +73,20 @@ export interface SelfState {
   weapon: WeaponState;
   respawnIn: number;
   protectedFor: number;
+  /** Seconds of stun left. */
+  stun: number;
+  lethal: GearCount;
+  tactical: GearCount;
+}
+
+export interface GearCount { id: GearId; n: number }
+
+/** Thrown gear, smoke and broken barrels, sent with every snapshot. */
+export interface WorldState {
+  gear: Array<{ id: number; g: GearId; p: [number, number, number]; armed: boolean; team: number; owner: string }>;
+  smoke: Array<{ p: [number, number, number]; r: number; left: number }>;
+  /** Prop indices of barrels that are currently blown up. */
+  down: number[];
 }
 
 export interface MatchResult {
@@ -72,7 +99,7 @@ export interface MatchResult {
 export type ClientMessage =
   | { t: "hello"; name: string; token?: string }
   | { t: "inputs"; inputs: PlayerInput[] }
-  | { t: "loadout"; primary: WeaponId; secondary: WeaponId }
+  | { t: "loadout"; primary: WeaponId; secondary: WeaponId; lethal?: LethalId; tactical?: TacticalId }
   | { t: "team"; team: number }
   | { t: "ready"; ready: boolean }
   | { t: "config"; mode?: ModeId; map?: MapId }
@@ -96,6 +123,7 @@ export type ServerMessage =
       events: GameEvent[];
       teamScore: [number, number];
       timeLeft: number;
+      world: WorldState;
     }
   | { t: "end"; result: MatchResult }
   | { t: "pong"; c: number }

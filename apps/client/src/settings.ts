@@ -5,10 +5,12 @@ export interface Settings {
   volume: number;
   primary: string;
   secondary: string;
+  lethal: string;
+  tactical: string;
 }
 
 const KEY = "sps.settings";
-const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer" };
+const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog" };
 
 export function loadSettings(): Settings {
   try {

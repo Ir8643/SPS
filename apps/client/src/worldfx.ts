@@ -1,0 +1,175 @@
+import * as THREE from "three";
+import { GEAR, type GameMap, type GearId, type WorldState } from "@sps/shared";
+
+const TEAM = [0x3b82f6, 0xef4444];
+
+function softTexture(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.5, "rgba(255,255,255,0.6)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+interface Cloud { group: THREE.Group; puffs: THREE.Sprite[]; seen: boolean }
+interface GearMesh { obj: THREE.Object3D; light?: THREE.PointLight; seen: boolean; gear: GearId }
+
+/** Draws thrown gear, smoke screens, hazard zones and blown-up barrels. */
+export class WorldFx {
+  readonly root = new THREE.Group();
+  private gear = new Map<number, GearMesh>();
+  private clouds = new Map<string, Cloud>();
+  private soft = softTexture();
+  private zoneFx: Array<{ obj: THREE.Object3D; kind: "fire" | "shock"; light: THREE.PointLight; seed: number }> = [];
+  private props: THREE.Object3D | null = null;
+  private t = 0;
+
+  constructor(map: GameMap, private myTeamOf: () => number) {
+    for (const z of map.zones ?? []) {
+      const w = z.max.x - z.min.x, d = z.max.z - z.min.z;
+      const color = z.kind === "fire" ? 0xff6a1a : 0x5ad1ff;
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
+      );
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.set((z.min.x + z.max.x) / 2, (z.y ?? 0) + 0.03, (z.min.z + z.max.z) / 2);
+      const group = new THREE.Group();
+      group.add(plane);
+      if (z.kind === "fire") {
+        for (let i = 0; i < 14; i++) {
+          const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.soft, color: i % 2 ? 0xffa53d : 0xff5a1f, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+          s.position.set(plane.position.x + (Math.random() - 0.5) * w * 0.8, 0.4, plane.position.z + (Math.random() - 0.5) * d * 0.8);
+          s.userData.base = s.position.clone();
+          s.userData.phase = Math.random() * 10;
+          group.add(s);
+        }
+      } else {
+        // Rails: a metal strip under the glow.
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, Math.min(d, 0.25)), new THREE.MeshStandardMaterial({ color: 0x8a8f96, metalness: 0.8, roughness: 0.3 }));
+        rail.position.copy(plane.position).setY(0.06);
+        group.add(rail);
+      }
+      const light = new THREE.PointLight(color, 4, z.kind === "fire" ? 9 : 6);
+      light.position.copy(plane.position).setY(1);
+      group.add(light);
+      this.root.add(group);
+      this.zoneFx.push({ obj: group, kind: z.kind, light, seed: Math.random() * 10 });
+    }
+  }
+
+  setProps(group: THREE.Object3D) { this.props = group; }
+
+  private makeGear(g: GearId, team: number): GearMesh {
+    const def = GEAR[g];
+    const group = new THREE.Group();
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2f3a2a, roughness: 0.6, metalness: 0.4 });
+    let light: THREE.PointLight | undefined;
+    if (def.trap) {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.07, 16), new THREE.MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.6, roughness: 0.4 }));
+      group.add(disc);
+      const color = team === this.myTeamOf() ? TEAM[0]! : TEAM[1]!;
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshBasicMaterial({ color }));
+      led.position.y = 0.05;
+      group.add(led);
+      light = new THREE.PointLight(color, 0, 3);
+      light.position.y = 0.2;
+      group.add(light);
+      if (g === "tesla") {
+        const coil = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 6, 16), new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.9, roughness: 0.3 }));
+        coil.rotation.x = Math.PI / 2;
+        coil.position.y = 0.06;
+        group.add(coil);
+      }
+    } else if (g === "fog" || g === "daze") {
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.18, 10), new THREE.MeshStandardMaterial({ color: g === "fog" ? 0x7d8a99 : 0xd9c34a, roughness: 0.5 }));
+      group.add(can);
+    } else if (g === "limpet") {
+      const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 12), new THREE.MeshStandardMaterial({ color: 0x5b2a2a, roughness: 0.5 }));
+      group.add(puck);
+      light = new THREE.PointLight(0xff3030, 1.5, 2.5);
+      group.add(light);
+    } else {
+      group.add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), dark));
+    }
+    group.traverse((o) => { o.castShadow = true; });
+    this.root.add(group);
+    return { obj: group, light, seen: true, gear: g };
+  }
+
+  update(world: WorldState | null, dt: number) {
+    this.t += dt;
+    for (const z of this.zoneFx) {
+      const f = z.kind === "fire" ? 3 + Math.sin(this.t * 13 + z.seed) * 0.8 + Math.random() * 0.8 : Math.random() < 0.15 ? 6 : 1.5;
+      z.light.intensity = f;
+      if (z.kind === "fire") {
+        z.obj.children.forEach((c) => {
+          if (!(c instanceof THREE.Sprite)) return;
+          const ph = (this.t * 1.4 + (c.userData.phase as number)) % 1;
+          const base = c.userData.base as THREE.Vector3;
+          c.position.set(base.x, 0.2 + ph * 1.6, base.z);
+          c.scale.setScalar(0.9 * (1 - ph) + 0.2);
+          (c.material as THREE.SpriteMaterial).opacity = 1 - ph;
+        });
+      }
+    }
+    if (!world) return;
+    for (const m of this.gear.values()) m.seen = false;
+    for (const g of world.gear) {
+      let m = this.gear.get(g.id);
+      if (!m) { m = this.makeGear(g.g, g.team); this.gear.set(g.id, m); }
+      m.seen = true;
+      // Ease toward the server position (20 Hz) so flight looks smooth.
+      m.obj.position.lerp(new THREE.Vector3(g.p[0], g.p[1], g.p[2]), m.obj.position.lengthSq() === 0 ? 1 : Math.min(1, dt * 18));
+      if (!GEAR[g.g].trap) m.obj.rotation.x += dt * 8;
+      if (m.light && GEAR[g.g].trap) m.light.intensity = g.armed && Math.sin(this.t * 8) > 0.6 ? 2 : 0;
+    }
+    for (const [id, m] of this.gear) if (!m.seen) { this.root.remove(m.obj); this.gear.delete(id); }
+
+    for (const c of this.clouds.values()) c.seen = false;
+    for (const s of world.smoke) {
+      const key = s.p.join(",");
+      let c = this.clouds.get(key);
+      if (!c) {
+        const group = new THREE.Group();
+        group.position.set(s.p[0], s.p[1], s.p[2]);
+        const puffs: THREE.Sprite[] = [];
+        for (let i = 0; i < 46; i++) {
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.soft, color: 0xc9ccd0, transparent: true, depthWrite: false, opacity: 0 }));
+          const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * s.r * 0.85;
+          sp.position.set(Math.cos(a) * r, (Math.random() - 0.4) * s.r * 0.6, Math.sin(a) * r);
+          sp.scale.setScalar(s.r * (0.9 + Math.random() * 0.6));
+          sp.userData.drift = new THREE.Vector3((Math.random() - 0.5) * 0.3, Math.random() * 0.15, (Math.random() - 0.5) * 0.3);
+          group.add(sp);
+          puffs.push(sp);
+        }
+        this.root.add(group);
+        c = { group, puffs, seen: true };
+        this.clouds.set(key, c);
+      }
+      c.seen = true;
+      const fadeIn = Math.min(1, (GEAR.fog.smoke!.duration - s.left) / 0.8);
+      const fadeOut = Math.min(1, s.left / 1.5);
+      for (const p of c.puffs) {
+        (p.material as THREE.SpriteMaterial).opacity = 0.85 * fadeIn * fadeOut;
+        p.position.addScaledVector(p.userData.drift as THREE.Vector3, dt);
+      }
+    }
+    for (const [k, c] of this.clouds) if (!c.seen) { this.root.remove(c.group); this.clouds.delete(k); }
+
+    if (this.props) {
+      const down = new Set(world.down);
+      for (const child of this.props.children) {
+        const idx = child.userData.prop as number | undefined;
+        if (idx !== undefined) child.visible = !down.has(idx);
+      }
+    }
+  }
+}

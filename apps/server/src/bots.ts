@@ -1,5 +1,5 @@
 import {
-  MAPS, PLAYER, TICK_SECONDS, emptyInput, eyeHeight, forwardXZ, hash01, lineOfSight,
+  MAPS, PLAYER, TICK_SECONDS, emptyInput, eyeHeight, forwardXZ, hash01, lineOfSight, smokeBlocks, type SmokeCloud,
   type GameMap, type PlayerInput, type Vec3,
 } from "@sps/shared";
 import type { Player } from "./player.ts";
@@ -33,7 +33,7 @@ const angleDiff = (a: number, b: number) => {
 };
 
 /** Simple bot: roam toward enemies, aim with human-ish error, shoot when on target. */
-export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean): PlayerInput {
+export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = []): PlayerInput {
   const input = emptyInput(bot.lastInput.seq + 1);
   input.slot = 0;
   input.viewTick = tick;
@@ -53,7 +53,7 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
     if (p === bot || !p.alive || (teams && p.team === bot.team)) continue;
     const chest = { x: p.move.pos.x, y: p.move.pos.y + 1.1, z: p.move.pos.z };
     const d = Math.hypot(chest.x - eye.x, chest.z - eye.z);
-    if (d < bestD && d < 60 && lineOfSight(eye, chest, map.boxes)) { bestD = d; target = p; }
+    if (d < bestD && d < 60 && lineOfSight(eye, chest, map.boxes) && !smokeBlocks(eye, chest, smokes)) { bestD = d; target = p; }
   }
 
   if (target) {
@@ -93,6 +93,11 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
       input.fire = bestD < 2.3 && Math.abs(angleDiff(wantYaw, yaw)) < 0.5;
     }
     input.crouch = rnd(6) < 0.01;
+    // Now and then lob a grenade at someone in mid range.
+    if (!knife && bestD > 9 && bestD < 24 && brain.seenFor > 1 && brain.seenFor < 1 + TICK_SECONDS * 1.5 && rnd(14) < 0.35) {
+      input.lethal = true;
+      pitch = Math.max(pitch, 0.18);
+    }
     brain.goal = { ...tp };
   } else {
     brain.targetId = null;
