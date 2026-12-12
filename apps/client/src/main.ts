@@ -13,6 +13,7 @@ import { announcer } from "./announcer.ts";
 import { Hud } from "./hud.ts";
 import { Connection } from "./net.ts";
 import { MenuBackdrop } from "./backdrop.ts";
+import { CAMOS, camoHow, camoSwatch, camoUnlocked } from "./camo.ts";
 import { TOUCH } from "./touch.ts";
 document.body.classList.toggle("touch", TOUCH);
 import { CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
@@ -22,6 +23,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 let settings: Settings = loadSettings();
+const career = loadCareer();
 const sfx = new Sfx();
 sfx.volume = settings.volume;
 announcer.enabled = settings.announcer;
@@ -257,6 +259,7 @@ function renderLoadout() {
     const sel = settings.lethal === id || settings.tactical === id;
     return `<div class="card gear ${sel ? "sel" : ""}" data-gear="${id}"><b>${esc(g.name)}</b><span class="muted">${g.slot === "lethal" ? "Lethal (G)" : "Tactical (Q)"}</span><div style="margin-top:4px">${esc(g.blurb)}</div></div>`;
   }).join("");
+  renderCamos();
   for (const el of document.querySelectorAll<HTMLElement>("#gearcards .card")) {
     el.onclick = () => {
       const id = el.dataset.gear as GearId;
@@ -265,6 +268,27 @@ function renderLoadout() {
       sfx.click();
       renderLoadout();
       sendLoadout();
+    };
+  }
+}
+function renderCamos() {
+  const row = (wid: string) => {
+    const chosen = settings.camos[wid] ?? "factory";
+    const sw = CAMOS.map((d) => {
+      const open = camoUnlocked(career, wid, d);
+      return `<button class="camo ${d.id === chosen ? "sel" : ""} ${open ? "" : "locked"}" data-w="${wid}" data-c="${d.id}" title="${esc(d.name)}${open ? "" : ` - ${esc(camoHow(d))}`}" style="background:${camoSwatch(d)}" ${open ? "" : "disabled"}></button>`;
+    }).join("");
+    const kills = career.byWeapon[wid] ?? 0;
+    return `<div class="camorow"><span><b>${esc(WEAPONS[wid as WeaponId].name)}</b> <span class="muted">${kills} kills</span></span><div>${sw}</div></div>`;
+  };
+  $("camos").innerHTML = row(settings.primary) + row(settings.secondary);
+  for (const el of document.querySelectorAll<HTMLButtonElement>("#camos .camo:not(.locked)")) {
+    el.onclick = () => {
+      settings.camos = { ...settings.camos, [el.dataset.w!]: el.dataset.c! };
+      saveSettings(settings);
+      sfx.click();
+      renderCamos();
+      game?.applySettings(settings);
     };
   }
 }
@@ -314,9 +338,13 @@ function showEnd(r: MatchResult) {
   if (me && game) {
     const stats = { ...game.stats, score: me.score };
     const before = levelOf(career.xp).level;
+    const prevCareer = JSON.parse(JSON.stringify(career)) as typeof career;
     const { xp, newCards } = recordMatch(career, stats, title === "Victory");
     const lv = levelOf(career.xp);
-    const unlocks = newCards.map((c) => `<div class="unlock"><img src="${cardUrl(c.id, settings.name || "You", lv.level, 300)}" alt=""><div><b>New calling card:</b> ${esc(c.name)}<br><span class="muted">${esc(c.how)}</span></div></div>`).join("");
+    const camoUnlocks = Object.keys(stats.byWeapon).filter((w) => w in WEAPONS).flatMap((w) =>
+      CAMOS.filter((d) => !d.rule && camoUnlocked(career, w, d) && !camoUnlocked(prevCareer, w, d)).map((d) =>
+        `<div class="unlock"><span class="camo" style="display:inline-block;background:${camoSwatch(d)}"></span><div><b>New camo:</b> ${esc(d.name)} for ${esc(WEAPONS[w as WeaponId].name)}</div></div>`));
+    const unlocks = camoUnlocks.join("") + newCards.map((c) => `<div class="unlock"><img src="${cardUrl(c.id, settings.name || "You", lv.level, 300)}" alt=""><div><b>New calling card:</b> ${esc(c.name)}<br><span class="muted">${esc(c.how)}</span></div></div>`).join("");
     $("end-progress").innerHTML = `<h3>+${xp} XP${lv.level > before ? ` &middot; <span style="color:var(--accent)">Level up! ${lv.level}</span>` : ` &middot; Level ${lv.level}`}</h3><div class="xpbar"><i style="width:${(100 * lv.into) / lv.need}%"></i></div>${unlocks}`;
     renderProfile();
   } else $("end-progress").innerHTML = "";
@@ -326,7 +354,6 @@ function showEnd(r: MatchResult) {
 
 // ------------------------------------------------------------ profile and calling cards
 
-const career = loadCareer();
 const miniCache = new Map<string, string>();
 function miniCard(id: string, name: string) {
   const key = `${id}|${name}`;
