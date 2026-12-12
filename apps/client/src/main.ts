@@ -13,6 +13,8 @@ import { announcer } from "./announcer.ts";
 import { Hud } from "./hud.ts";
 import { Connection } from "./net.ts";
 import { MenuBackdrop } from "./backdrop.ts";
+import { TOUCH } from "./touch.ts";
+document.body.classList.toggle("touch", TOUCH);
 import { CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
 import { loadSettings, saveSettings, type Settings } from "./settings.ts";
 

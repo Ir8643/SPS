@@ -72,6 +72,10 @@ Characters, guns and the premade-kit maps use free CC0 art; see [CREDITS.md](CRE
 | Lethal / tactical (grenades, traps) | G / Q |
 | Scoreboard / net debug | Tab / F3 |
 
+**Phones and tablets** get touch controls automatically (or add `?touch` to the URL): drag on the left to move (push to the edge to sprint), drag on the right or from the fire button to look, and thumb buttons for fire, aim, jump, slide, reload, swap, melee and gear. Landscape works best.
+
+Your **profile** tracks career stats and XP in the browser, and finishing challenges unlocks **calling cards** that other players see in the lobby and when you take them out.
+
 Settings has a fake-lag slider for testing how the netcode feels at high ping.
 
 ## Why Durable Objects and not Supabase Realtime for gameplay
