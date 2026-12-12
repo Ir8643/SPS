@@ -33,7 +33,7 @@ const angleDiff = (a: number, b: number) => {
 };
 
 /** Simple bot: roam toward enemies, aim with human-ish error, shoot when on target. */
-export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = []): PlayerInput {
+export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = [], objective: Vec3 | null = null): PlayerInput {
   const input = emptyInput(bot.lastInput.seq + 1);
   input.slot = 0;
   input.viewTick = tick;
@@ -107,6 +107,8 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
       const pick = enemies[Math.floor(rnd(8) * enemies.length)];
       const spawns = map.spawns.flat();
       brain.goal = pick && rnd(9) < 0.7 ? { ...pick.move.pos } : { ...(spawns[Math.floor(rnd(10) * spawns.length)] ?? { x: 0, y: 0, z: 0 }) };
+      // Objective modes: most of the time, play the zone.
+      if (objective && rnd(15) < 0.8) brain.goal = { x: objective.x + (rnd(16) - 0.5) * 4, y: 0, z: objective.z + (rnd(17) - 0.5) * 4 };
     }
     const dx = brain.goal.x - bot.move.pos.x, dz = brain.goal.z - bot.move.pos.z;
     const wantYaw = Math.atan2(-dx, -dz);

@@ -140,3 +140,5 @@ body.touch #health { bottom: 10px; }
 body.touch #health, body.touch #hp { max-width: 30vw; }
 @media (max-height: 500px) { .home-left h1 { font-size: 44px; } .home-wrap { padding: 2vh 4vw; } .home-left { gap: 8px; } button.big { padding: 10px; } }
 #streak { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #facc15; margin-bottom: 4px; }
+#zone-status { position: absolute; top: 78px; left: 50%; transform: translateX(-50%); font-size: 12px; letter-spacing: 0.06em; padding: 4px 12px; border-radius: 6px; background: rgba(0,0,0,0.45); white-space: nowrap; }
+#zone-status.ally { box-shadow: inset 0 0 0 1px #60a5fa; } #zone-status.enemy { box-shadow: inset 0 0 0 1px #f87171; } #zone-status.contested { box-shadow: inset 0 0 0 1px #facc15; }
