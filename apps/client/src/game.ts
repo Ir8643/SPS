@@ -18,6 +18,7 @@ import { Radar } from "./radar.ts";
 import { announcer } from "./announcer.ts";
 import { emptyMatchStats, type MatchStats } from "./profile.ts";
 import { ViewModel } from "./viewmodel.ts";
+import { tickCamo } from "./camo.ts";
 import { TOUCH, TouchControls } from "./touch.ts";
 
 /** Test hook: `?autotest` accepts input without pointer lock (headless browsers). */
@@ -675,7 +676,8 @@ export class Game {
     }
 
     const scoped = (w.cls === "sniper" || w.cls === "dmr") && this.weapon.ads > 0.95 && this.alive;
-    this.viewmodel.setWeapon(w.id);
+    this.viewmodel.setWeapon(w.id, this.settings.camos?.[w.id]);
+    tickCamo(dt);
     this.viewmodel.update(dt, this.weapon.ads, this.bob, speed, this.weapon.reload > 0, this.move.sprinting, this.weapon.swap, mt);
     this.viewmodel.root.visible = this.alive && !scoped;
 

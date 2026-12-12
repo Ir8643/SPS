@@ -9,10 +9,12 @@ export interface Settings {
   tactical: string;
   perks: string[];
   announcer: boolean;
+  /** Chosen finish per weapon id. */
+  camos: Record<string, string>;
 }
 
 const KEY = "sps.settings";
-const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"], announcer: true };
+const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"], announcer: true, camos: {} };
 
 export function loadSettings(): Settings {
   try {

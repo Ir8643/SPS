@@ -1,3 +1,4 @@
+import { applyCamo } from "./camo.ts";
 import * as THREE from "three";
 import { weapon, type WeaponClass, type WeaponId } from "@sps/shared";
 import { gunModel, type GunModelName } from "./assets.ts";
@@ -82,6 +83,7 @@ export class ViewModel {
   private flash: THREE.Mesh;
   private flashLight: THREE.PointLight;
   private current: WeaponId | null = null;
+  private currentCamo = "factory";
   private relief = 0.2;
   private kickZ = 0;
   private kickRot = 0;
@@ -96,9 +98,10 @@ export class ViewModel {
     this.root.add(this.flashLight);
   }
 
-  setWeapon(id: WeaponId) {
-    if (this.current === id) return;
+  setWeapon(id: WeaponId, camo = "factory") {
+    if (this.current === id && this.currentCamo === camo) return;
     this.current = id;
+    this.currentCamo = camo;
     this.gun.clear();
     const w = weapon(id);
     this.sight = SIGHTS[id];
@@ -112,6 +115,7 @@ export class ViewModel {
       const k = LENGTH[w.cls] / (raw.max.z - raw.min.z);
       // The toon models are chunky; slim them so they read like real guns in first person.
       body.scale.set(k * 0.72, k * 0.72, k);
+      applyCamo(body, camo, 6 / (raw.max.z - raw.min.z));
       content.add(body);
       const m = measure(content);
       muzzle = m.muzzle;
