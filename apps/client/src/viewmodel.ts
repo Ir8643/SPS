@@ -206,7 +206,7 @@ export class ViewModel {
   }
   meleeSwing() { this.swing = 0.3; }
 
-  update(dt: number, ads: number, bob: number, speed: number, reloading: boolean, sprinting: boolean, swapT: number) {
+  update(dt: number, ads: number, bob: number, speed: number, reloading: boolean, sprinting: boolean, swapT: number, mantle = 0) {
     this.kickZ *= Math.exp(-dt * 18);
     this.kickRot *= Math.exp(-dt * 14);
     this.flashT -= dt;
@@ -223,14 +223,18 @@ export class ViewModel {
     p.z += this.kickZ * (1 - ads * 0.6);
     if (reloading) p.y -= 0.12;
     if (swapT > 0) p.y -= swapT * 1.2;
+    // Hands drop and tuck while climbing.
+    p.y -= mantle * 0.22;
+    p.x += mantle * 0.06;
     this.root.position.copy(p);
     // Recoil rotates the gun around the sight, so the reticle stays centred while the gun kicks.
     const hip = 1 - e;
     this.root.rotation.set(
       this.kickRot * (1 - ads * 0.7) + HIP_PITCH * hip + (sprinting ? -0.35 : 0) + (reloading ? 0.4 : 0),
       HIP_YAW * hip + (sprinting ? 0.5 : 0),
-      sprinting ? 0.25 : 0,
+      (sprinting ? 0.25 : 0) + mantle * 0.5,
     );
+    this.root.rotation.x += mantle * 0.6;
     if (this.swing > 0) {
       const t = 1 - this.swing / 0.3;
       this.root.rotation.y = Math.sin(t * Math.PI) * -1.2;

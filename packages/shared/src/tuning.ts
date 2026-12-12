@@ -26,7 +26,10 @@ export const MOVE = {
   slideEndSpeed: 3.2,
   slideBoostCooldown: 1.5,
   slideHopKeep: 0.9,
-  mantleMaxHeight: 2.0,
+  mantleMaxHeight: 2.4,
+  /** Sprinting into cover up to this tall and this deep vaults over it. */
+  vaultMaxHeight: 1.15,
+  vaultMaxDepth: 1.6,
   mantleMinHeight: 0.45,
   mantleTime: 0.4,
   wallBounceUp: 0.8,

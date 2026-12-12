@@ -1,0 +1,153 @@
+import * as THREE from "three";
+import type { GameMap, MapId } from "@sps/shared";
+
+/** Per-map mood: sky gradient, sun, fog, a skyline past the walls, and drifting particles. */
+export interface Atmo {
+  top: number;
+  horizon: number;
+  sun: number;
+  sunIntensity: number;
+  sunDir: [number, number, number];
+  hemi: number;
+  fogNear: number;
+  skyline: "city" | "hills" | "industrial";
+  particles: "dust" | "embers" | "motes" | null;
+  ambience: "wind" | "city" | "hum";
+}
+
+export const ATMO: Record<MapId, Atmo> = {
+  yard: { top: 0x4f86d1, horizon: 0xd4e6f5, sun: 0xfff1d6, sunIntensity: 2.4, sunDir: [20, 40, 12], hemi: 1.4, fogNear: 45, skyline: "industrial", particles: "motes", ambience: "wind" },
+  terminal: { top: 0x0d1630, horizon: 0x48506a, sun: 0xa9bcff, sunIntensity: 1.1, sunDir: [-18, 36, 20], hemi: 1.5, fogNear: 30, skyline: "industrial", particles: "motes", ambience: "hum" },
+  ridge: { top: 0x37528f, horizon: 0xf2a56c, sun: 0xffb27a, sunIntensity: 2.3, sunDir: [40, 16, -14], hemi: 1.25, fogNear: 40, skyline: "hills", particles: "motes", ambience: "wind" },
+  outpost: { top: 0x8299a8, horizon: 0xddd5c3, sun: 0xfff0d8, sunIntensity: 1.9, sunDir: [-14, 38, -22], hemi: 1.5, fogNear: 30, skyline: "hills", particles: "dust", ambience: "wind" },
+  downtown: { top: 0x5e9ce6, horizon: 0xe5edf5, sun: 0xfff4e0, sunIntensity: 2.4, sunDir: [24, 42, 16], hemi: 1.4, fogNear: 45, skyline: "city", particles: null, ambience: "city" },
+  scrapyard: { top: 0x74859e, horizon: 0xf0c78e, sun: 0xffc58a, sunIntensity: 2.2, sunDir: [-30, 22, 18], hemi: 1.3, fogNear: 32, skyline: "hills", particles: "embers", ambience: "wind" },
+};
+
+/** Big inverted sphere with a vertical gradient and a soft sun glow. */
+function skyDome(a: Atmo): THREE.Mesh {
+  const geo = new THREE.SphereGeometry(400, 32, 16);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      top: { value: new THREE.Color(a.top) },
+      horizon: { value: new THREE.Color(a.horizon) },
+      sun: { value: new THREE.Color(a.sun) },
+      sunDir: { value: new THREE.Vector3(...a.sunDir).normalize() },
+    },
+    vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunDir; varying vec3 vDir;
+      void main() {
+        float h = max(vDir.y, 0.0);
+        vec3 c = mix(horizon, top, pow(h, 0.55));
+        if (vDir.y < 0.0) c = horizon * 0.92;
+        float s = max(dot(vDir, sunDir), 0.0);
+        c += sun * (pow(s, 600.0) * 1.2 + pow(s, 12.0) * 0.25);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = -1;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Silhouettes beyond the arena walls, so the map does not end in a void. */
+function skyline(map: GameMap, a: Atmo): THREE.Group {
+  const g = new THREE.Group();
+  const col = new THREE.Color(a.horizon).lerp(new THREE.Color(a.top), 0.35).multiplyScalar(0.62);
+  const mat = new THREE.MeshLambertMaterial({ color: col });
+  // Hills read as distant ranges: flat-shaded and close to the horizon colour.
+  const hillMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(a.horizon).lerp(new THREE.Color(a.top), 0.4).multiplyScalar(0.72) });
+  let seed = map.id.length * 977;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const r0 = map.half + 14;
+  const count = a.skyline === "hills" ? 40 : 56;
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + rnd() * 0.08;
+    const r = r0 + (a.skyline === "hills" ? 25 : 0) + rnd() * 30;
+    let mesh: THREE.Mesh;
+    if (a.skyline === "hills") {
+      const h = 7 + rnd() * 16, w = 22 + rnd() * 22;
+      mesh = new THREE.Mesh(new THREE.ConeGeometry(w, h, 5 + Math.floor(rnd() * 3)), hillMat);
+      mesh.position.y = h / 2 - 1.5;
+    } else {
+      const tall = a.skyline === "city" ? 14 + rnd() * 46 : 6 + rnd() * 14;
+      const w = 5 + rnd() * 9;
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, tall, w * (0.6 + rnd() * 0.8)), mat);
+      mesh.position.y = tall / 2;
+      if (a.skyline === "industrial" && rnd() < 0.25) {
+        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, tall + 14, 8), mat);
+        stack.position.set(w * 0.25, (tall + 14) / 2 - tall / 2, 0);
+        mesh.add(stack);
+      }
+    }
+    mesh.position.x = Math.sin(ang) * r;
+    mesh.position.z = Math.cos(ang) * r;
+    mesh.rotation.y = rnd() * Math.PI;
+    g.add(mesh);
+  }
+  return g;
+}
+
+/** Drifting dust, embers or light motes around the camera. */
+export class Particles {
+  readonly points: THREE.Points;
+  private vel: Float32Array;
+  private readonly n: number;
+  constructor(private readonly kind: NonNullable<Atmo["particles"]>, private readonly half: number) {
+    this.n = kind === "embers" ? 260 : 420;
+    const pos = new Float32Array(this.n * 3);
+    this.vel = new Float32Array(this.n * 3);
+    for (let i = 0; i < this.n; i++) {
+      pos[i * 3] = (Math.random() * 2 - 1) * half;
+      pos[i * 3 + 1] = Math.random() * 10;
+      pos[i * 3 + 2] = (Math.random() * 2 - 1) * half;
+      this.vel[i * 3] = (Math.random() - 0.3) * 0.6;
+      this.vel[i * 3 + 1] = kind === "embers" ? 0.4 + Math.random() * 0.8 : (Math.random() - 0.5) * 0.15;
+      this.vel[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const color = kind === "embers" ? 0xffa040 : kind === "dust" ? 0xd8c8a8 : 0xffffff;
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({
+      color, size: kind === "embers" ? 0.09 : 0.05, transparent: true, opacity: kind === "motes" ? 0.45 : 0.7,
+      depthWrite: false, blending: kind === "embers" ? THREE.AdditiveBlending : THREE.NormalBlending,
+    }));
+    this.points.frustumCulled = false;
+  }
+  update(dt: number) {
+    const a = this.points.geometry.attributes.position as THREE.BufferAttribute;
+    const p = a.array as Float32Array;
+    for (let i = 0; i < this.n; i++) {
+      for (let k = 0; k < 3; k++) p[i * 3 + k]! += this.vel[i * 3 + k]! * dt;
+      if (p[i * 3 + 1]! > 10 || p[i * 3 + 1]! < 0) { p[i * 3 + 1] = this.kind === "embers" ? 0 : 5; }
+      if (Math.abs(p[i * 3]!) > this.half) p[i * 3] = -Math.sign(p[i * 3]!) * this.half;
+      if (Math.abs(p[i * 3 + 2]!) > this.half) p[i * 3 + 2] = -Math.sign(p[i * 3 + 2]!) * this.half;
+    }
+    a.needsUpdate = true;
+  }
+}
+
+/** Adds sky, fog, skyline and lights for a map; returns the sun and optional particles. */
+export function applyAtmosphere(scene: THREE.Scene, map: GameMap): { sun: THREE.DirectionalLight; particles: Particles | null } {
+  const a = ATMO[map.id];
+  scene.background = new THREE.Color(a.horizon);
+  scene.fog = new THREE.Fog(a.horizon, a.fogNear, map.half * 4.5);
+  scene.add(skyDome(a));
+  scene.add(skyline(map, a));
+  scene.add(new THREE.HemisphereLight(new THREE.Color(a.top).lerp(new THREE.Color(0xffffff), 0.6), 0x40403a, a.hemi));
+  const sun = new THREE.DirectionalLight(a.sun, a.sunIntensity);
+  sun.position.set(...a.sunDir);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  const s = map.half + 4;
+  Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 140 });
+  sun.shadow.bias = -0.0005;
+  scene.add(sun);
+  const particles = a.particles ? new Particles(a.particles, map.half) : null;
+  if (particles) scene.add(particles.points);
+  return { sun, particles };
+}

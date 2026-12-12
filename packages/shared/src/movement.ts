@@ -53,6 +53,10 @@ export interface MoveState {
   mantle: number;
   mantleFrom: Vec3;
   mantleTo: Vec3;
+  /** Seconds the current mantle or vault takes. */
+  mantleDur: number;
+  /** Highest point of a vault arc, or NO_VAULT for a climb. */
+  vaultPeak: number;
   wallBounced: boolean;
   /** Seconds since the last movement trick (slide, air, mantle) for Slipstream scoring. */
   trick: number;
@@ -61,11 +65,13 @@ export interface MoveState {
   crouchHeld: boolean;
 }
 
+const NO_VAULT = -1e6;
+
 export function newMoveState(pos: Vec3): MoveState {
   return {
     pos: { ...pos }, vel: { x: 0, y: 0, z: 0 }, grounded: true, crouched: false,
     slide: 0, slideCd: 0, tac: 0, tacCd: 0, sprintTap: 99, sprinting: false,
-    mantle: -1, mantleFrom: { ...pos }, mantleTo: { ...pos }, wallBounced: false, trick: 99,
+    mantle: -1, mantleFrom: { ...pos }, mantleTo: { ...pos }, mantleDur: MOVE.mantleTime, vaultPeak: NO_VAULT, wallBounced: false, trick: 99,
     jumpHeld: false, sprintHeld: false, crouchHeld: false,
   };
 }
@@ -111,9 +117,50 @@ function tryMantle(s: MoveState, fx: number, fz: number, boxes: readonly Box[]):
   s.mantle = 0;
   s.mantleFrom = { ...s.pos };
   s.mantleTo = to;
+  s.mantleDur = MOVE.mantleTime * (0.7 + 0.25 * Math.max(0, best - s.pos.y));
+  s.vaultPeak = NO_VAULT;
   s.vel = { x: 0, y: 0, z: 0 };
   s.slide = 0;
   s.tac = 0;
+  return true;
+}
+
+/**
+ * Vault: sprinting into low, thin cover carries you over it without losing speed.
+ * Returns false (and changes nothing) when the obstacle is too tall, too deep or
+ * the landing is blocked.
+ */
+function tryVault(s: MoveState, fx: number, fz: number, boxes: readonly Box[]): boolean {
+  const r = PLAYER.radius;
+  const reach = r + 0.35;
+  const px = s.pos.x + fx * reach, pz = s.pos.z + fz * reach;
+  let top: number | null = null;
+  for (const b of boxes) {
+    if (px < b.min.x || px > b.max.x || pz < b.min.z || pz > b.max.z) continue;
+    const rise = b.max.y - s.pos.y;
+    if (rise <= 0.05) continue;
+    if (rise < MOVE.mantleMinHeight || rise > MOVE.vaultMaxHeight) return false;
+    top = Math.max(top ?? -Infinity, b.max.y);
+  }
+  if (top === null) return false;
+  // Walk forward until the ground is clear of anything above knee height.
+  const blocked = (x: number, z: number) => boxes.some((b) => x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z && b.max.y > s.pos.y + 0.3 && b.min.y < s.pos.y + PLAYER.height);
+  let d = reach;
+  while (d < reach + MOVE.vaultMaxDepth && blocked(s.pos.x + fx * d, s.pos.z + fz * d)) d += 0.1;
+  if (d >= reach + MOVE.vaultMaxDepth) return false;
+  const land = { x: s.pos.x + fx * (d + r + 0.1), y: s.pos.y, z: s.pos.z + fz * (d + r + 0.1) };
+  if (collidesAny(playerAabb(land, r, PLAYER.height), boxes)) return false;
+  // The arc over the top needs head room.
+  const mid = { x: (s.pos.x + land.x) / 2, y: top + 0.05, z: (s.pos.z + land.z) / 2 };
+  if (collidesAny(playerAabb(mid, r * 0.8, PLAYER.crouchHeight), boxes)) return false;
+  const speed = Math.max(Math.hypot(s.vel.x, s.vel.z), MOVE.sprintSpeed);
+  s.mantle = 0;
+  s.mantleFrom = { ...s.pos };
+  s.mantleTo = land;
+  s.vaultPeak = top + 0.1;
+  s.mantleDur = clamp(Math.hypot(land.x - s.pos.x, land.z - s.pos.z) / (speed * 0.9), 0.22, 0.5);
+  s.vel = { x: fx * speed, y: 0, z: fz * speed };
+  s.slide = 0;
   return true;
 }
 
@@ -151,8 +198,19 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
 
   // --- Mantle in progress: scripted climb, no other control.
   if (s.mantle >= 0) {
-    s.mantle += dt / MOVE.mantleTime;
+    s.mantle += dt / s.mantleDur;
     const t = Math.min(s.mantle, 1);
+    if (s.vaultPeak > NO_VAULT) {
+      // Vault: one smooth arc, momentum kept for the landing.
+      const lift = Math.min(1, Math.sin(Math.PI * t) * 1.6);
+      s.pos = {
+        x: lerp(s.mantleFrom.x, s.mantleTo.x, t),
+        y: lerp(s.mantleFrom.y, s.mantleTo.y, t) + (s.vaultPeak - s.mantleFrom.y) * lift,
+        z: lerp(s.mantleFrom.z, s.mantleTo.z, t),
+      };
+      if (s.mantle >= 1) { s.mantle = -1; s.vaultPeak = NO_VAULT; s.grounded = true; s.trick = 0; s.pos.y = s.mantleTo.y; }
+      return s;
+    }
     const up = Math.min(t / 0.6, 1);
     const fwd = clamp((t - 0.4) / 0.6, 0, 1);
     s.pos = {
@@ -221,6 +279,9 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
   maxSpeed *= ctx.speedMult;
 
   // --- Mantle: pressing forward into a ledge (from ground with jump, or any time in the air).
+  if (input.forward > 0.5 && s.grounded && (s.sprinting || jumpPressed || s.slide > 0) && Math.hypot(s.vel.x, s.vel.z) > MOVE.walkSpeed * 0.8) {
+    if (tryVault(s, f.x, f.z, ctx.boxes)) return s;
+  }
   if (input.forward > 0.5 && (jumpPressed || !s.grounded) && s.slide <= 0) {
     if (tryMantle(s, f.x, f.z, ctx.boxes)) return s;
   }

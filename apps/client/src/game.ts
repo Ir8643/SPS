@@ -10,7 +10,8 @@ import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
 import type { Connection } from "./net.ts";
 import type { Settings } from "./settings.ts";
-import { Avatar, FFA_ENEMY, TEAM_COLORS, addLights, buildMap, buildProps } from "./world.ts";
+import { Avatar, FFA_ENEMY, TEAM_COLORS, buildMap, buildProps } from "./world.ts";
+import { applyAtmosphere, ATMO, type Particles } from "./atmosphere.ts";
 import { loadAssets } from "./assets.ts";
 import { WorldFx } from "./worldfx.ts";
 import { Radar } from "./radar.ts";
@@ -72,6 +73,8 @@ export class Game {
 
   // Input
   private keys = new Set<string>();
+  private particles: Particles | null = null;
+  private stopAmbience: () => void = () => {};
   private touch: TouchControls | null = TOUCH ? new TouchControls() : null;
   private touchActive = false;
   private mouse = { left: false, right: false };
@@ -149,7 +152,8 @@ export class Game {
       this.scene.add(props);
       this.worldFx.setProps(props);
     });
-    addLights(this.scene, this.map);
+    this.particles = applyAtmosphere(this.scene, this.map).particles;
+    this.stopAmbience = this.sfx.ambience(ATMO[this.map.id].ambience);
     this.vmScene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2.2));
     const key = new THREE.DirectionalLight(0xffffff, 1.5);
     key.position.set(1, 2, 1);
@@ -548,12 +552,14 @@ export class Game {
     const input = this.sampleInput();
     const ctx = this.moveCtx(this.weapon);
     const wasGrounded = this.move.grounded;
+    const wasMantling = this.move.mantle >= 0;
     this.move = stepMovement(this.move, input, TICK_SECONDS, ctx);
     const reloadingBefore = this.weapon.reload > 0;
     const res = stepWeapon(this.weapon, input, TICK_SECONDS, this.move.sprinting, ctx.canMove && this.move.mantle < 0, this.mods);
     if (!reloadingBefore && this.weapon.reload > 0 && performance.now() - this.lastAmmoReload > 500) { this.sfx.reload(); this.lastAmmoReload = performance.now(); }
     if (wasGrounded && !this.move.grounded && this.move.vel.y > 0) this.sfx.jump();
     if (this.move.slide > 0 && !this.wasSliding) this.sfx.slide();
+    if (this.move.mantle >= 0 && !wasMantling) this.sfx.mantle();
     this.wasSliding = this.move.slide > 0;
     this.wasGrounded = this.move.grounded;
 
@@ -609,7 +615,10 @@ export class Game {
       this.move.pos.y + this.eyeSmooth + this.correction.y + bobY,
       this.move.pos.z + this.correction.z,
     );
-    this.camera.rotation.set(this.pitch, this.yaw, this.tilt);
+    // Mantle and vault: dip the view toward the ledge, roll a little on vaults.
+    const mt = this.move.mantle >= 0 ? Math.sin(Math.PI * Math.min(this.move.mantle, 1)) : 0;
+    const vaulting = this.move.mantle >= 0 && this.move.vaultPeak > -1e5;
+    this.camera.rotation.set(this.pitch - mt * (vaulting ? 0.06 : 0.16), this.yaw, this.tilt + mt * (vaulting ? 0.07 : 0.03));
     const w = activeWeapon(this.weapon);
     const zoom = 1 + (w.zoom - 1) * this.weapon.ads;
     const sprintFov = this.move.sprinting ? (this.move.tac > 0 ? 8 : 4) : this.move.slide > 0 ? 6 : 0;
@@ -618,6 +627,7 @@ export class Game {
     const vfov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI;
     if (Math.abs(this.camera.fov - vfov) > 0.01) { this.camera.fov += (vfov - this.camera.fov) * Math.min(1, dt * 20); this.camera.updateProjectionMatrix(); }
 
+    this.particles?.update(dt);
     this.renderRemotes(dt);
     this.worldFx.update(this.world, dt);
 
@@ -630,7 +640,7 @@ export class Game {
 
     const scoped = (w.cls === "sniper" || w.cls === "dmr") && this.weapon.ads > 0.95 && this.alive;
     this.viewmodel.setWeapon(w.id);
-    this.viewmodel.update(dt, this.weapon.ads, this.bob, speed, this.weapon.reload > 0, this.move.sprinting, this.weapon.swap);
+    this.viewmodel.update(dt, this.weapon.ads, this.bob, speed, this.weapon.reload > 0, this.move.sprinting, this.weapon.swap, mt);
     this.viewmodel.root.visible = this.alive && !scoped;
 
     this.renderer.clear();
@@ -706,6 +716,7 @@ export class Game {
     this.renderer.domElement.remove();
     this.radar.canvas.remove();
     this.touch?.dispose();
+    this.stopAmbience();
     for (const el of this.plateEls.values()) el.remove();
   }
 }

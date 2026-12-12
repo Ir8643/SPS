@@ -65,6 +65,7 @@ Characters, guns and the premade-kit maps use free CC0 art; see [CREDITS.md](CRE
 | Move | W A S D |
 | Sprint / tactical sprint | Shift / double-tap Shift |
 | Jump, mantle, wall-bounce | Space (into a ledge or wall) |
+| Vault low cover | Sprint into it |
 | Crouch / slide | C (slide while sprinting) |
 | Fire / aim | Left / right mouse |
 | Reload / melee | R / V or F |
