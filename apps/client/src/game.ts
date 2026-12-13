@@ -4,7 +4,7 @@ import {
   activeWeapon, cloneMove, cloneWeapon, emptyInput, eyeHeight, lookDir, newMoveState, newWeaponState,
   playerHeight, rayWorld, sourceName, GEAR, WEAPONS, STREAKS, nextStreak, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
-  type PlayerInput, type ServerMessage, type Vec3, type WeaponState,
+  type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
@@ -140,6 +140,7 @@ export class Game {
     private readonly myId: string,
     readonly mode: ModeId,
     mapId: MapId,
+    private readonly tod: TimeOfDay,
     private settings: Settings,
     private readonly sfx: Sfx,
     private readonly hud: Hud,
@@ -177,7 +178,7 @@ export class Game {
       this.scene.add(props);
       this.worldFx.setProps(props);
     });
-    this.particles = applyAtmosphere(this.scene, this.map, this.quality).particles;
+    this.particles = applyAtmosphere(this.scene, this.map, this.quality, this.tod).particles;
     for (let i = 0; i < this.quality.lights; i++) { const l = new THREE.PointLight(0xff9a40, 0, 15); this.lightPool.push(l); this.scene.add(l); }
     this.stopAmbience = this.sfx.ambience(ATMO[this.map.id].ambience);
     this.vmScene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2.2));

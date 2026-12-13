@@ -34,6 +34,9 @@ export interface LobbyPlayer {
   card?: string;
 }
 
+export type TimeOfDay = "default" | "dusk" | "night";
+export const TIMES_OF_DAY: TimeOfDay[] = ["default", "dusk", "night"];
+
 export interface LobbyState {
   code: string;
   phase: Phase;
@@ -42,6 +45,8 @@ export interface LobbyState {
   players: LobbyPlayer[];
   /** Seconds left in countdown or end screen. */
   timer: number;
+  /** Lighting for the match: the map's own look, dusk or night. */
+  tod?: TimeOfDay;
   /** Next-map vote, shown on the end screen. */
   vote?: { options: MapId[]; counts: number[] };
 }
@@ -123,7 +128,7 @@ export type ClientMessage =
   | { t: "loadout"; primary: WeaponId; secondary: WeaponId; lethal?: LethalId; tactical?: TacticalId; perks?: string[]; att?: [string | null, string | null] }
   | { t: "team"; team: number }
   | { t: "ready"; ready: boolean }
-  | { t: "config"; mode?: ModeId; map?: MapId }
+  | { t: "config"; mode?: ModeId; map?: MapId; tod?: TimeOfDay }
   | { t: "start" }
   | { t: "vote"; map: MapId }
   | { t: "addBot" }

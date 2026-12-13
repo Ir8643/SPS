@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
+  GUN_GAME_LADDER, TIMES_OF_DAY, type TimeOfDay, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -35,6 +35,7 @@ export class Match extends DurableObject<Env> {
   private code = "";
   private phase: Phase = "lobby";
   private mode: ModeId = "tdm";
+  private tod: TimeOfDay = "default";
   private mapId: MapId = "yard";
   private tick = 0;
   private phaseEndsAt = 0;
@@ -186,7 +187,7 @@ export class Match extends DurableObject<Env> {
     const vote = this.phase === "ended" && this.voteOptions.length
       ? { options: this.voteOptions, counts: this.voteOptions.map((m) => [...this.votes.values()].filter((v) => v === m).length) }
       : undefined;
-    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote };
+    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod };
   }
 
   private broadcastLobby() {
@@ -223,6 +224,7 @@ export class Match extends DurableObject<Env> {
         if (!this.isHost(p) || this.phase !== "lobby") return;
         if (msg.mode && MODE_IDS.includes(msg.mode)) this.mode = msg.mode;
         if (msg.map && MAP_IDS.includes(msg.map)) this.mapId = msg.map;
+        if (msg.tod && TIMES_OF_DAY.includes(msg.tod)) this.tod = msg.tod;
         this.broadcastLobby();
         break;
       case "start":

@@ -3,7 +3,7 @@ import {
   PERKS, PERK_TIERS, validPerks, type PerkId,
   GEAR, LETHAL_IDS, TACTICAL_IDS, type GearId, type LethalId, type TacticalId,
   MAPS, MAP_IDS, MODES, MODE_IDS, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
-  sourceName, type KillSource, type LobbyState, type MatchResult, type ServerMessage, type WeaponId,
+  sourceName, type KillSource, type LobbyState, type TimeOfDay, type MatchResult, type ServerMessage, type WeaponId,
 } from "@sps/shared";
 import { Sfx } from "./audio.ts";
 import { Music } from "./music.ts";
@@ -221,7 +221,7 @@ function startGame(mode: LobbyState["mode"], map: LobbyState["map"]) {
   game?.dispose();
   backdrop?.dispose();
   backdrop = null;
-  game = new Game(conn, myId, mode, map, settings, sfx, hud, () => { if (game && lobby?.phase !== "ended") show("pause"); });
+  game = new Game(conn, myId, mode, map, lobby?.tod ?? "default", settings, sfx, hud, () => { if (game && lobby?.phase !== "ended") show("pause"); });
   game.setFakeLag(Number($<HTMLInputElement>("lag").value));
   if (lobby) for (const p of lobby.players) { game.names.set(p.id, p.name); game.cards.set(p.id, p.card ?? "dawn"); }
   game.phase = "countdown";
@@ -275,9 +275,11 @@ function updateLobby(l: LobbyState) {
   $("lobby-title").textContent = l.phase === "lobby" ? "Lobby" : `Match in progress`;
   for (const el of document.querySelectorAll<HTMLElement>(".host-only")) el.hidden = !host;
   const modeSel = $<HTMLSelectElement>("mode"), mapSel = $<HTMLSelectElement>("map");
-  modeSel.disabled = mapSel.disabled = !host;
+  const todSel = $<HTMLSelectElement>("tod");
+  modeSel.disabled = mapSel.disabled = todSel.disabled = !host;
   modeSel.value = l.mode;
   mapSel.value = l.map;
+  todSel.value = l.tod ?? "default";
   $("map-credit").textContent = MAPS[l.map].credit ? `Map built from ${MAPS[l.map].credit}` : "";
   $("mode-blurb").textContent = MODES[l.mode].blurb;
   const teams = MODES[l.mode].teams;
@@ -304,6 +306,7 @@ void loadAssets();
 $<HTMLSelectElement>("mode").innerHTML = MODE_IDS.map((id) => `<option value="${id}">${MODES[id].name}</option>`).join("");
 $<HTMLSelectElement>("map").innerHTML = MAP_IDS.map((id) => `<option value="${id}">${MAPS[id].name}</option>`).join("");
 $<HTMLSelectElement>("mode").onchange = (e) => conn?.send({ t: "config", mode: (e.target as HTMLSelectElement).value as LobbyState["mode"] });
+$<HTMLSelectElement>("tod").onchange = (e) => conn?.send({ t: "config", tod: (e.target as HTMLSelectElement).value as TimeOfDay });
 $<HTMLSelectElement>("map").onchange = (e) => conn?.send({ t: "config", map: (e.target as HTMLSelectElement).value as LobbyState["map"] });
 $("switch-team").onclick = () => { const me = lobby?.players.find((p) => p.id === myId); if (me) conn?.send({ t: "team", team: 1 - me.team }); };
 $("add-bot").onclick = () => conn?.send({ t: "addBot" });

@@ -1,3 +1,4 @@
+import type { TimeOfDay } from "@sps/shared";
 import * as THREE from "three";
 import type { GameMap, MapId } from "@sps/shared";
 import { mergeStatic } from "./merge.ts";
@@ -134,8 +135,15 @@ export class Particles {
 }
 
 /** Adds sky, fog, skyline and lights for a map; returns the sun and optional particles. */
-export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: boolean; shadowSize: number; detail: number } = { shadows: true, shadowSize: 2048, detail: 1 }): { sun: THREE.DirectionalLight; particles: Particles | null } {
-  const a = ATMO[map.id];
+/** Dusk and night versions of a map's look. Night stays bright enough to spot players. */
+export function timeOfDay(base: Atmo, tod: TimeOfDay): Atmo {
+  if (tod === "dusk") return { ...base, top: 0x2b2f5e, horizon: 0xf08a5a, sun: 0xffa36b, sunIntensity: base.sunIntensity * 0.8, sunDir: [base.sunDir[0] * 1.6, 12, base.sunDir[2] * 1.6], hemi: base.hemi * 0.95, fogNear: base.fogNear * 0.85 };
+  if (tod === "night") return { ...base, top: 0x050814, horizon: 0x1c2640, sun: 0x9db4ff, sunIntensity: 0.7, sunDir: [base.sunDir[0], 34, base.sunDir[2]], hemi: Math.max(1.05, base.hemi * 0.8), fogNear: base.fogNear * 0.7, particles: base.particles === "embers" ? "embers" : "motes" };
+  return base;
+}
+
+export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: boolean; shadowSize: number; detail: number } = { shadows: true, shadowSize: 2048, detail: 1 }, tod: TimeOfDay = "default"): { sun: THREE.DirectionalLight; particles: Particles | null } {
+  const a = timeOfDay(ATMO[map.id], tod);
   scene.background = new THREE.Color(a.horizon);
   scene.fog = new THREE.Fog(a.horizon, a.fogNear, map.half * 4.5);
   scene.add(skyDome(a));
