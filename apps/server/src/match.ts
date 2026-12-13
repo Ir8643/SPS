@@ -1031,6 +1031,7 @@ export class Match extends DurableObject<Env> {
       level: this.mode === "teamgungame" ? this.teamScore[p.team as 0 | 1] : p.level,
       ping: p.bot ? 0 : p.ping,
       loud: this.now - p.lastShotAt < 1.6 && !p.mods.ghost,
+      zip: p.move.zip >= 0,
     }));
     const events = this.events;
     this.events = [];

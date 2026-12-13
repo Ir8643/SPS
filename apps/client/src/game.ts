@@ -1235,7 +1235,7 @@ export class Game {
         y: pa.pos.y + (pb.pos.y - pa.pos.y) * t,
         z: pa.pos.z + (pb.pos.z - pa.pos.z) * t,
         yaw: angleLerp(pa.yaw, pb.yaw, t), pitch: pa.pitch + (pb.pitch - pa.pitch) * t,
-        crouch: pb.crouch, slide: pb.slide, alive: pa.alive && pb.alive, weapon: pb.weapon,
+        crouch: pb.crouch, slide: pb.slide, alive: pa.alive && pb.alive, weapon: pb.weapon, zip: pb.zip,
       });
     }
     for (const [id, av] of this.avatars) if (!seen.has(id)) { this.scene.remove(av.root); av.dispose(); this.avatars.delete(id); }
