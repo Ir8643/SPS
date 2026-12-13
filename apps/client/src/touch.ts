@@ -35,7 +35,8 @@ export class TouchControls {
   private knob = document.createElement("div");
   private base = document.createElement("div");
 
-  constructor() {
+  /** scale: button size and spacing, 0.8 to 1.3. */
+  constructor(scale = 1) {
     this.root.id = "touch";
     this.base.className = "t-stick";
     this.knob.className = "t-knob";
@@ -55,8 +56,8 @@ export class TouchControls {
       const b = document.createElement("div");
       b.className = `t-btn t-${def.id}`;
       b.textContent = def.label;
-      const s = def.size ?? 56;
-      Object.assign(b.style, { right: `calc(${def.x - s / 2 + 14}px + var(--sr))`, bottom: `calc(${def.y - s / 2 + 14}px + var(--sb))`, width: `${s}px`, height: `${s}px` });
+      const s = (def.size ?? 56) * scale, x = def.x * scale, y = def.y * scale;
+      Object.assign(b.style, { right: `calc(${x - s / 2 + 14}px + var(--sr))`, bottom: `calc(${y - s / 2 + 14}px + var(--sb))`, width: `${s}px`, height: `${s}px`, fontSize: `${Math.round(11 * Math.min(1.2, scale))}px` });
       b.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();

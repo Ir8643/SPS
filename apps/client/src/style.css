@@ -277,3 +277,5 @@ body.touch #open-controls { display: none; }
 
 .keybtn { min-width: 110px; padding: 4px 10px; font-size: 13px; }
 .keybtn.wait { border-color: var(--accent); color: var(--accent); }
+
+body:not(.touch) .touch-only { display: none; } body.touch .mouse-only { display: none; }
