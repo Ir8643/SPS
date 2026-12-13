@@ -13,6 +13,7 @@ import { announcer } from "./announcer.ts";
 import { Hud } from "./hud.ts";
 import { Connection } from "./net.ts";
 import { MenuBackdrop } from "./backdrop.ts";
+import { GunPreview, gunStats, type ClassSlot } from "./armory.ts";
 import { CAMOS, camoHow, camoSwatch, camoUnlocked } from "./camo.ts";
 import { TOUCH } from "./touch.ts";
 import { IS_IOS, resolveQuality } from "./quality.ts";
@@ -32,6 +33,13 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 let settings: Settings = loadSettings();
 const career = loadCareer();
+// Older saves had no classes: seed the first one from the loadout they were using.
+if (!localStorage.getItem("sps.settings")?.includes('"classes"')) {
+  settings.classes[0] = { name: "Custom", primary: settings.primary, secondary: settings.secondary, lethal: settings.lethal, tactical: settings.tactical, perks: [...settings.perks] };
+}
+let preview: GunPreview | null = null;
+let armoryTab = "primary";
+let armoryReturn: "menu" | "lobby" = "menu";
 const sfx = new Sfx();
 sfx.volume = settings.volume;
 announcer.enabled = settings.announcer;
@@ -45,12 +53,12 @@ let account: Account | null = null;
 let settingsReturn: "menu" | "pause" | "lobby" = "menu";
 let pendingBots = 0;
 
-type ScreenId = "menu" | "lobby" | "pause" | "settings" | "controls" | "end" | "profile" | null;
+type ScreenId = "menu" | "lobby" | "pause" | "settings" | "controls" | "end" | "profile" | "armory" | null;
 let backdrop: MenuBackdrop | null = null;
 function show(screen: ScreenId) {
   // One WebGL scene at a time: phones have little GPU memory to spare.
   if (screen === "menu" && !backdrop) backdrop = new MenuBackdrop($("menu"), "downtown", resolveQuality(settings.quality));
-  for (const id of ["menu", "lobby", "pause", "settings", "controls", "end", "profile"]) $(id).hidden = id !== screen;
+  for (const id of ["menu", "lobby", "pause", "settings", "controls", "end", "profile", "armory"]) $(id).hidden = id !== screen;
   document.body.classList.toggle("unlocked", screen === null && !!game && !game.locked);
 }
 
@@ -284,6 +292,62 @@ function renderLoadout() {
     };
   }
 }
+/** Keep the active class in step with the loadout fields and refresh every view of it. */
+function loadoutChanged() {
+  const c = settings.classes[settings.activeClass] ?? settings.classes[0]!;
+  Object.assign(c, { primary: settings.primary, secondary: settings.secondary, lethal: settings.lethal, tactical: settings.tactical, perks: [...validPerks(settings.perks)] });
+  saveSettings(settings);
+  renderClassViews();
+  const shown = (armoryTab === "secondary" ? settings.secondary : settings.primary) as WeaponId;
+  preview?.show(shown, settings.camos[shown] ?? "factory");
+  const gs = document.getElementById("gun-stats");
+  if (gs) gs.innerHTML = gunStats(shown);
+}
+
+function classLine(c: ClassSlot) {
+  const perks = validPerks(c.perks).map((p) => PERKS[p].name).join(", ");
+  return `<b>${esc(WEAPONS[c.primary as WeaponId]?.name ?? c.primary)}</b> + ${esc(WEAPONS[c.secondary as WeaponId]?.name ?? c.secondary)}<br>${esc(GEAR[c.lethal as GearId]?.name ?? "")}, ${esc(GEAR[c.tactical as GearId]?.name ?? "")}<br><span class="muted">${esc(perks)}</span>`;
+}
+
+function selectClass(i: number) {
+  const c = settings.classes[i];
+  if (!c) return;
+  settings.activeClass = i;
+  Object.assign(settings, { primary: c.primary, secondary: c.secondary, lethal: c.lethal, tactical: c.tactical, perks: [...c.perks] });
+  saveSettings(settings);
+  sfx.click();
+  renderLoadout();
+  renderPerks();
+  sendLoadout();
+  game?.applySettings(settings);
+}
+
+function renderClassViews() {
+  const chips = settings.classes.map((c, i) => `<button class="classchip ${i === settings.activeClass ? "sel" : ""}" data-i="${i}">${esc(c.name)}</button>`).join("");
+  const list = document.getElementById("classes");
+  if (list) list.innerHTML = settings.classes.map((c, i) => `<div class="classitem ${i === settings.activeClass ? "sel" : ""}" data-i="${i}"><b>${esc(c.name)}</b><div>${esc(WEAPONS[c.primary as WeaponId]?.name ?? "")}</div></div>`).join("");
+  const lc = document.getElementById("lobby-classes");
+  if (lc) lc.innerHTML = chips;
+  const active = settings.classes[settings.activeClass]!;
+  for (const id of ["class-summary", "lobby-class-summary"]) { const el = document.getElementById(id); if (el) el.innerHTML = classLine(active); }
+  const nameIn = document.getElementById("class-name") as HTMLInputElement | null;
+  if (nameIn && document.activeElement !== nameIn) nameIn.value = active.name;
+  for (const el of document.querySelectorAll<HTMLElement>("#classes .classitem, #lobby-classes .classchip")) el.onclick = () => selectClass(Number(el.dataset.i));
+}
+
+function openArmory(from: "menu" | "lobby") {
+  armoryReturn = from;
+  show("armory");
+  preview ??= new GunPreview($<HTMLCanvasElement>("gun-preview"));
+  preview.start();
+  loadoutChanged();
+}
+function closeArmory() {
+  preview?.stop();
+  preview = null;
+  show(armoryReturn);
+}
+
 function renderCamos() {
   const row = (wid: string) => {
     const chosen = settings.camos[wid] ?? "factory";
@@ -304,6 +368,7 @@ function renderCamos() {
       game?.applySettings(settings);
     };
   }
+  loadoutChanged();
 }
 function renderPerks() {
   const chosen = validPerks(settings.perks);
@@ -323,6 +388,7 @@ function renderPerks() {
       game?.applySettings(settings);
     };
   }
+  loadoutChanged();
 }
 renderPerks();
 
@@ -333,6 +399,24 @@ function sendLoadout() {
   });
 }
 renderLoadout();
+$("open-armory").onclick = () => openArmory("menu");
+$("lobby-armory").onclick = () => openArmory("lobby");
+$("armory-done").onclick = () => closeArmory();
+$<HTMLInputElement>("class-name").oninput = (e) => {
+  const v = (e.target as HTMLInputElement).value.slice(0, 16);
+  settings.classes[settings.activeClass]!.name = v || `Class ${settings.activeClass + 1}`;
+  saveSettings(settings);
+  renderClassViews();
+};
+for (const b of document.querySelectorAll<HTMLButtonElement>("#arm-tabs button")) {
+  b.onclick = () => {
+    armoryTab = b.dataset.tab!;
+    for (const x of document.querySelectorAll<HTMLElement>("#arm-tabs button")) x.classList.toggle("on", x === b);
+    for (const p of document.querySelectorAll<HTMLElement>(".tabpane")) p.hidden = p.dataset.pane !== armoryTab;
+    sfx.click();
+    loadoutChanged();
+  };
+}
 
 // ------------------------------------------------------------ end screen
 

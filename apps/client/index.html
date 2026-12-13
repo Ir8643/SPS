@@ -26,6 +26,7 @@
           <button id="create">Create private match</button>
           <div class="row"><input id="code" maxlength="32" placeholder="Match code" /><button id="join">Join</button></div>
           <div class="row small">
+            <button id="open-armory" class="ghost">Loadout</button>
             <button id="open-profile" class="ghost">Profile</button>
             <button id="open-settings" class="ghost">Settings</button>
             <button id="open-controls" class="ghost">Controls</button>
@@ -59,6 +60,33 @@
       </div>
     </div>
 
+    <div id="armory" class="screen" hidden>
+      <div class="armory">
+        <div class="arm-left">
+          <h2>Loadout</h2>
+          <div id="classes" class="classlist"></div>
+          <label class="muted">Class name <input id="class-name" maxlength="16" /></label>
+          <div id="class-summary" class="classsum"></div>
+          <button id="armory-done" class="primary">Done</button>
+        </div>
+        <div class="arm-center">
+          <canvas id="gun-preview"></canvas>
+          <div class="muted" style="font-size:11px;text-align:center">Drag to turn</div>
+          <div id="gun-stats"></div>
+        </div>
+        <div class="arm-right">
+          <div class="tabs" id="arm-tabs">
+            <button data-tab="primary" class="on">Primary</button><button data-tab="secondary">Secondary</button><button data-tab="gear">Gear</button><button data-tab="perks">Perks</button><button data-tab="camo">Camo</button>
+          </div>
+          <div class="tabpane" data-pane="primary"><div id="primaries" class="cards"></div></div>
+          <div class="tabpane" data-pane="secondary" hidden><div id="secondaries" class="cards"></div></div>
+          <div class="tabpane" data-pane="gear" hidden><div id="gearcards" class="cards"></div></div>
+          <div class="tabpane" data-pane="perks" hidden><div id="perkcards" class="cards"></div></div>
+          <div class="tabpane" data-pane="camo" hidden><div id="camos"></div></div>
+        </div>
+      </div>
+    </div>
+
     <div id="lobby" class="screen" hidden>
       <div class="panel lobby">
         <div class="lobby-head">
@@ -86,7 +114,7 @@
         </div>
         <h3>Loadout</h3>
         <div id="loadout-note" class="muted"></div>
-        <div class="loadout"><div id="primaries" class="cards"></div><div id="secondaries" class="cards"></div><div id="gearcards" class="cards"></div><div id="camos"></div><div id="perkcards" class="cards"></div></div>
+        <div class="lobby-loadout"><div id="lobby-classes" class="classchips"></div><div id="lobby-class-summary" class="muted"></div><button id="lobby-armory">Edit loadout</button></div>
         <div class="row end lobby-actions">
           <button id="leave" class="ghost">Leave</button>
           <button id="ready">Ready</button>
