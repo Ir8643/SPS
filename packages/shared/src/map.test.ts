@@ -14,7 +14,7 @@ describe("maps", () => {
       }
     });
   }
-  it("has nine maps", () => expect(MAP_IDS.length).toBe(9));
+  it("has ten maps", () => expect(MAP_IDS.length).toBe(10));
 });
 
 describe("rooftops", () => {
@@ -131,5 +131,22 @@ describe("parkour course", () => {
         }
       }
     }
+  });
+});
+
+describe("depot", () => {
+  it("the crate and stair tower lead up onto the footbridge", async () => {
+    const { TICK_SECONDS, emptyInput, newMoveState, stepMovement } = await import("./index.ts");
+    const ctx = { boxes: MAPS.depot.boxes, speedMult: 1, ads: false, canMove: true };
+    let s = newMoveState({ x: -2.3, y: 0, z: -14 });
+    const climb = (yaw: number, top: number) => {
+      for (let i = 0; i < 240 && !(s.grounded && s.mantle < 0 && Math.abs(s.pos.y - top) < 0.05); i++) {
+        s = stepMovement(s, { ...emptyInput(i), forward: 1, jump: i % 20 === 0, yaw }, TICK_SECONDS, ctx);
+      }
+      return s.pos.y;
+    };
+    expect(climb(Math.PI, 1.6)).toBeCloseTo(1.6, 1); // north onto the crate
+    expect(climb(-Math.PI / 2, 3.2)).toBeCloseTo(3.2, 1); // east onto the stair tower
+    expect(climb(Math.PI, 4.8)).toBeCloseTo(4.8, 1); // north onto the bridge
   });
 });

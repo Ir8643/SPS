@@ -25,6 +25,7 @@ export const ATMO: Record<MapId, Atmo> = {
   downtown: { top: 0x5e9ce6, horizon: 0xe5edf5, sun: 0xfff4e0, sunIntensity: 2.4, sunDir: [24, 42, 16], hemi: 1.4, fogNear: 45, skyline: "city", particles: null, ambience: "city" },
   foundry: { top: 0x1f1a2e, horizon: 0xc0603a, sun: 0xffa060, sunIntensity: 1.9, sunDir: [-26, 20, -16], hemi: 1.6, fogNear: 28, skyline: "industrial", particles: "embers", ambience: "hum" },
   rooftops: { top: 0x3d5a8f, horizon: 0xf2c49b, sun: 0xffd2a0, sunIntensity: 2.1, sunDir: [-30, 26, 10], hemi: 1.45, fogNear: 40, skyline: "city", particles: "motes", ambience: "city" },
+  depot: { top: 0x55688c, horizon: 0xe9c79c, sun: 0xffcf9e, sunIntensity: 2.1, sunDir: [-28, 24, -18], hemi: 1.4, fogNear: 38, skyline: "industrial", particles: "dust", ambience: "wind" },
   highwire: { top: 0x4a78b5, horizon: 0xd9e6f0, sun: 0xfff1d6, sunIntensity: 2.3, sunDir: [24, 30, -16], hemi: 1.4, fogNear: 45, skyline: "city", particles: "motes", ambience: "wind" },
   scrapyard: { top: 0x74859e, horizon: 0xf0c78e, sun: 0xffc58a, sunIntensity: 2.2, sunDir: [-30, 22, 18], hemi: 1.3, fogNear: 32, skyline: "hills", particles: "embers", ambience: "wind" },
 };
