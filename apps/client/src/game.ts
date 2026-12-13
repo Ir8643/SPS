@@ -669,6 +669,7 @@ export class Game {
           const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : this.mode === "ffa" ? "+1" : this.mode === "oneshot" ? "+1 ROUND" : this.mode === "juggernaut" ? (this.amJugg ? "+1" : "KILL") : this.mode === "harvest" ? "+50" : this.mode === "infected" ? (this.teamOf(this.myId) === 1 ? "INFECTED +100" : "+50") : "+100";
           this.hud.popup(e.headshot ? `${pts} HEADSHOT` : pts);
         }
+        if (e.killer !== e.victim && this.avatarsHas(e.killer)) this.lastKill = { killer: e.killer, victim: e.victim, tick: this.snaps[this.snaps.length - 1]?.tick ?? 0 };
         if (e.victim === this.myId && e.killer !== this.myId && this.settings.killcam !== false) this.startKillcam(e.killer);
         if (e.victim === this.myId) this.hud.killedBy(this.playerName(e.killer), sourceName(e.weapon), e.killer !== this.myId ? this.cards.get(e.killer) ?? "dawn" : null);
         break;
@@ -1205,10 +1206,11 @@ export class Game {
     this.particles?.update(dt);
     this.updateStorm(dt);
     const kc = this.killcam;
-    if (kc && (this.alive || kc.t >= kc.end)) this.stopKillcam();
+    if (kc && ((this.alive && !kc.final) || kc.t >= kc.end)) this.stopKillcam();
     if (this.killcam) {
       const k = this.killcam;
-      k.t += dt * TICK_RATE;
+      // The final killcam drops to slow motion for the killing shot.
+      k.t += dt * TICK_RATE * (k.slowFrom !== undefined && k.t >= k.slowFrom ? 0.35 : 1);
       this.renderRemotes(dt, k.t, true);
       const kp = this.sampleAt(k.killer, k.t);
       const kav = this.avatars.get(k.killer);
@@ -1268,6 +1270,8 @@ export class Game {
       lookYaw, lookPitch, lateral, grounded: this.move.grounded, firing: this.weapon.sinceShot < 0.3,
     });
     this.viewmodel.root.visible = (this.alive && !scoped) || !!kcp;
+    // A replay shows someone else's eyes: hide my own health, gun and gear readouts.
+    if (this.hud.root.classList.contains("replay") !== !!this.killcam) this.hud.root.classList.toggle("replay", !!this.killcam);
     if (kcp) this.viewmodel.update(0, { ads: kcp.ads ? 1 : 0, bob: 0, speed: 0, reload: -1, sprinting: false, swapT: 0 });
 
     this.renderer.info.autoReset = false;
@@ -1318,7 +1322,7 @@ export class Game {
     const px = (Math.tan(cone) / Math.tan((this.camera.fov * Math.PI) / 360)) * (innerHeight / 2);
     this.hud.crosshair(px, this.weapon.ads > 0.6 || !this.alive || this.move.sprinting);
     this.hud.scoped(scoped);
-    this.hud.scoreboard(this.showBoard || this.phase === "ended", this.mode, this.latest, this.names, this.myId);
+    this.hud.scoreboard(this.showBoard || (this.phase === "ended" && !this.killcam?.final), this.mode, this.latest, this.names, this.myId);
     if (!this.alive && this.phase === "playing" && this.respawnIn > 0) {
       if (this.respawnIn > 999) this.hud.message(this.spectating ? `Spectating ${esc(this.playerName(this.spectating))} &middot; click or Space for next` : this.mode === "oneshot" ? "Out of lives" : "Eliminated &middot; waiting for the next round", 0.2);
       else this.hud.message(`Respawning in ${Math.ceil(this.respawnIn)}`, 0.2);
@@ -1334,7 +1338,37 @@ export class Game {
   }
 
   /** Killcam: replay the last moments from the killer's eyes while waiting to respawn. */
-  private killcam: { killer: string; t: number; end: number } | null = null;
+  private killcam: { killer: string; t: number; end: number; final?: () => void; slowFrom?: number } | null = null;
+  /** The last player kill of the match, for the final killcam. */
+  private lastKill: { killer: string; victim: string; tick: number } | null = null;
+  private avatarsHas(id: string) { return id === this.myId || this.avatars.has(id) || (this.latest ?? []).some((p) => p.id === id); }
+
+  /** True while the end-of-match replay is on screen. */
+  get finalKillcamOn() { return !!this.killcam?.final; }
+
+  /**
+   * Replay the match's last kill for everyone from the killer's eyes, slowing down for the
+   * killing shot. Resolves when it ends (at once when there's nothing worth showing).
+   */
+  async finalKillcam(): Promise<void> {
+    // The end message can beat the last snapshot (and its kill event) here: give it a moment.
+    await new Promise((r) => setTimeout(r, 250));
+    return this.playFinalKillcam();
+  }
+
+  private playFinalKillcam(): Promise<void> {
+    const k = this.lastKill, last = this.snaps[this.snaps.length - 1];
+    if (!k || !last || this.mode === "parkour" || this.mode === "range" || this.settings.killcam === false || k.tick < last.tick - 4 * TICK_RATE || !last.players.has(k.killer)) return Promise.resolve();
+    this.stopKillcam();
+    const first = this.snaps[0]!.tick;
+    return new Promise((resolve) => {
+      this.killcam = { killer: k.killer, t: Math.max(first, k.tick - 2.6 * TICK_RATE), end: Math.min(last.tick, k.tick + TICK_RATE * 0.8), final: resolve, slowFrom: k.tick - TICK_RATE * 0.5 };
+      const who = k.killer === this.myId ? "You" : esc(this.playerName(k.killer));
+      this.hud.killcam(`<b>FINAL KILLCAM</b> &middot; ${who} &rsaquo; ${esc(k.victim === this.myId ? "you" : this.playerName(k.victim))}`, true);
+      // Never hold the results screen hostage.
+      setTimeout(() => { if (this.killcam?.final === resolve) this.stopKillcam(); }, 7000);
+    });
+  }
   /** Elimination: the teammate whose view we follow while out of the round. */
   private spectating: string | null = null;
   /** Toggle-to-aim and toggle-to-crouch state. */
@@ -1409,8 +1443,10 @@ export class Game {
     if (!this.killcam) return;
     const killer = this.avatars.get(this.killcam.killer);
     if (killer) killer.root.visible = true;
+    const done = this.killcam.final;
     this.killcam = null;
     this.hud.killcam("", false);
+    done?.();
   }
 
   /** A player's interpolated state at a (fractional) server tick. */
