@@ -36,6 +36,9 @@ export interface LobbyPlayer {
 
 export type TimeOfDay = "default" | "dusk" | "night";
 export const TIMES_OF_DAY: TimeOfDay[] = ["default", "dusk", "night"];
+/** Canned chat lines: quick to send mid-fight, and nothing to moderate. */
+export const QUICK_CHAT = ["Enemy spotted!", "Need backup!", "On my way.", "Push with me!", "Fall back!", "Nice shot!", "Thanks!", "Good game!"] as const;
+
 /** How sharp the bots are: reaction time, aim error, turn speed and sight range. */
 export type BotSkill = "easy" | "normal" | "hard";
 export const BOT_SKILLS: BotSkill[] = ["easy", "normal", "hard"];
@@ -92,7 +95,9 @@ export type GameEvent =
   | { e: "core"; by: string; scored: boolean }
   | { e: "msg"; text: string }
   /** A teammate's ping: a spot, or an enemy they spotted. Only sent to that team. */
-  | { e: "mark"; by: string; team: number; at: Vec3; enemy: boolean };
+  | { e: "mark"; by: string; team: number; at: Vec3; enemy: boolean }
+  /** A quick-chat line (index into QUICK_CHAT). Team-only in team modes. */
+  | { e: "say"; by: string; team: number; line: number };
 
 export interface SelfState {
   move: MoveState;
@@ -140,6 +145,7 @@ export type ClientMessage =
   | { t: "addBot" }
   | { t: "removeBot" }
   | { t: "mark"; at: [number, number, number]; enemy: boolean }
+  | { t: "say"; line: number }
   | { t: "ping"; c: number; rtt?: number };
 
 /** Server -> client */

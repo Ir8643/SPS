@@ -299,3 +299,13 @@ body.cb #dmgnums .mark.enemy { color: #ffc35c; }
 #score .infected .vs { font-size: 9px; letter-spacing: 0.08em; }
 #score .infected span:first-child { text-align: right; }
 #score .infected span:last-child { text-align: left; }
+
+/* Quick chat menu */
+#quickchat { position: absolute; right: calc(16px + var(--sr, 0px)); top: 50%; transform: translateY(-55%); display: none; flex-direction: column; gap: 4px; background: rgba(10, 14, 22, 0.82); border: 1px solid #334155; border-radius: 10px; padding: 10px; pointer-events: auto; z-index: 6; min-width: 190px; }
+#quickchat.open { display: flex; }
+#quickchat b { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #94a3b8; margin-bottom: 2px; }
+#quickchat button { all: unset; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 13px; color: #e2e8f0; padding: 4px 6px; border-radius: 6px; }
+#quickchat button:hover, #quickchat button:active { background: rgba(255, 255, 255, 0.08); }
+#quickchat kbd { font: 700 11px/1 inherit; background: #1e293b; border: 1px solid #475569; border-radius: 4px; padding: 3px 5px; color: #fbbf24; }
+body.touch #quickchat kbd { display: none; }
+@media (max-height: 460px) { #quickchat { gap: 0; padding: 6px; } #quickchat button { font-size: 12px; padding: 3px 6px; } }
