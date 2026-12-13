@@ -281,6 +281,18 @@ function renderVote(l: LobbyState) {
   };
 }
 
+let autoTimer = 0;
+/** "Starting in 30" under the lobby title for public lobbies; ticks down locally between updates. */
+function startAutoCountdown(secs: number | null) {
+  clearInterval(autoTimer);
+  const el = $("lobby-auto");
+  if (secs === null) { el.textContent = ""; return; }
+  const end = performance.now() + secs * 1000;
+  const tick = () => { el.textContent = `Public match: starting in ${Math.max(0, Math.ceil((end - performance.now()) / 1000))} s`; };
+  tick();
+  autoTimer = window.setInterval(tick, 500);
+}
+
 function updateLobby(l: LobbyState) {
   const prev = lobby;
   lobby = l;
@@ -312,6 +324,7 @@ function updateLobby(l: LobbyState) {
   modeSel.disabled = mapSel.disabled = todSel.disabled = skillSel.disabled = !host;
   skillSel.value = l.bots ?? "normal";
   $<HTMLInputElement>("listed").checked = !!l.listed;
+  if (l.phase === "lobby" && l.autoStart !== undefined) startAutoCountdown(l.autoStart); else startAutoCountdown(null);
   $<HTMLInputElement>("listed").disabled = l.phase !== "lobby";
   modeSel.value = l.mode;
   mapSel.value = l.map;
