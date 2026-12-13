@@ -25,9 +25,11 @@ export interface MatchStats {
   bestStreak: number;
   byWeapon: Record<string, number>;
   score: number;
+  /** Kills while sliding, airborne or just after a mantle. */
+  trickKills?: number;
 }
 
-export const emptyMatchStats = (): MatchStats => ({ kills: 0, deaths: 0, headshots: 0, gearKills: 0, knifeKills: 0, bestStreak: 0, byWeapon: {}, score: 0 });
+export const emptyMatchStats = (): MatchStats => ({ kills: 0, deaths: 0, headshots: 0, gearKills: 0, knifeKills: 0, bestStreak: 0, byWeapon: {}, score: 0, trickKills: 0 });
 
 const KEY = "sps.career";
 const fresh = (): Career => ({
