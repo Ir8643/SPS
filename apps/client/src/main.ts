@@ -264,7 +264,9 @@ function onServer(m: ServerMessage) {
       startGame(m.mode, m.map);
       break;
     case "end":
-      showEnd(m.result);
+      // Play the last kill back for everyone first, then the results.
+      if (game) void game.finalKillcam().then(() => showEnd(m.result));
+      else showEnd(m.result);
       break;
     case "error":
       $("menu-error").textContent = m.message;
