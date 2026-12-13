@@ -11,9 +11,9 @@
   },
   // One Durable Object instance per match runs the authoritative simulation.
   "durable_objects": {
-    "bindings": [{ "name": "MATCH", "class_name": "Match" }]
+    "bindings": [{ "name": "MATCH", "class_name": "Match" }, { "name": "DIRECTORY", "class_name": "Directory" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Match"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Match"] }, { "tag": "v2", "new_sqlite_classes": ["Directory"] }],
   "observability": {
     "enabled": true,
     // Export to Grafana Cloud via OTLP. Destinations are set up in the
