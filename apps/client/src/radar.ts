@@ -38,7 +38,7 @@ export class Radar {
     }
   }
 
-  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false, zone: { x: number; z: number; r: number; owner: number } | null = null, cores: Array<{ p: [number, number, number]; team: number }> = []) {
+  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false, zone: { x: number; z: number; r: number; owner: number } | null = null, cores: Array<{ p: [number, number, number]; team: number }> = [], marks: Array<{ x: number; z: number; enemy: boolean }> = []) {
     const c = this.ctx, S = SIZE * devicePixelRatio, k = this.scale;
     c.clearRect(0, 0, S, S);
     c.save();
@@ -74,6 +74,14 @@ export class Radar {
       const x = (core.p[0] + this.map.half) * k + 2, y = (core.p[2] + this.map.half) * k + 2, r = 3.5 * devicePixelRatio;
       c.fillStyle = core.team === myTeam ? "#93c5fd" : PAL.enemy;
       c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fill();
+    }
+    // Team pings as rings.
+    for (const m of marks) {
+      c.strokeStyle = m.enemy ? PAL.enemy : "#fde047";
+      c.lineWidth = 2 * devicePixelRatio;
+      c.beginPath();
+      c.arc((m.x + this.map.half) * k + 2, (m.z + this.map.half) * k + 2, 5 * devicePixelRatio, 0, Math.PI * 2);
+      c.stroke();
     }
     for (const p of players) {
       if (p.id === myId || !p.alive) continue;

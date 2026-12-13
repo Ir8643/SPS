@@ -7,6 +7,7 @@ const KEYS = [
   "Jump into a ledge to mantle up, or over low cover to vault it.",
   "Right mouse to aim. G throws your lethal, Q your tactical.",
   "Chain kills for scorestreaks: Pulse Scan at 4, Mortar Barrage at 7.",
+  "Press Z or middle mouse to ping a spot or an enemy for your team.",
   "Press I to inspect your gun. Change keys any time in Controls.",
 ];
 const TOUCHES = [

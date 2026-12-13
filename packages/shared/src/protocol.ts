@@ -86,7 +86,9 @@ export type GameEvent =
   | { e: "stun"; at: Vec3 }
   | { e: "melee"; by: string }
   | { e: "core"; by: string; scored: boolean }
-  | { e: "msg"; text: string };
+  | { e: "msg"; text: string }
+  /** A teammate's ping: a spot, or an enemy they spotted. Only sent to that team. */
+  | { e: "mark"; by: string; team: number; at: Vec3; enemy: boolean };
 
 export interface SelfState {
   move: MoveState;
@@ -133,6 +135,7 @@ export type ClientMessage =
   | { t: "vote"; map: MapId }
   | { t: "addBot" }
   | { t: "removeBot" }
+  | { t: "mark"; at: [number, number, number]; enemy: boolean }
   | { t: "ping"; c: number; rtt?: number };
 
 /** Server -> client */

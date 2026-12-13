@@ -235,6 +235,16 @@ export class Match extends DurableObject<Env> {
         this.votes.set(p.id, msg.map);
         this.broadcastLobby();
         break;
+      case "mark": {
+        // One ping a second per player, inside the arena, only while alive in a match.
+        if (this.phase !== "playing" || !MODES[this.mode].teams || !p.alive || this.now - p.lastMarkAt < 1) return;
+        const [x, y, z] = Array.isArray(msg.at) ? msg.at.map(Number) : [];
+        const h = this.map.half + 2;
+        if (![x, y, z].every((v) => Number.isFinite(v)) || Math.abs(x!) > h || Math.abs(z!) > h || y! < -5 || y! > 60) return;
+        p.lastMarkAt = this.now;
+        this.events.push({ e: "mark", by: p.id, team: p.team, at: { x: x!, y: y!, z: z! }, enemy: msg.enemy === true });
+        break;
+      }
       case "addBot":
         if (this.isHost(p) && this.players.size < MAX_PLAYERS) {
           const id = `bot${++this.botCount}`;
@@ -854,7 +864,7 @@ export class Match extends DurableObject<Env> {
             stun: Math.max(0, p.stunUntil - this.now), lethal: { id: p.lethal, n: p.lethalN }, tactical: { id: p.tactical, n: p.tacticalN },
           }
           : null,
-        events,
+        events: events.some((e) => e.e === "mark") ? events.filter((e) => e.e !== "mark" || e.team === p.team) : events,
         teamScore: [...this.teamScore],
         timeLeft,
         world,
