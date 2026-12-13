@@ -473,7 +473,7 @@ export class Game {
       if (save === 0) this.applyBrightness();
     }
   }
-  applySettings(s: Settings) { this.settings = s; this.keymap.set(s.keys ?? {}); this.sfx.volume = s.volume; this.mods = perkMods(validPerks(s.perks)); this.applyBrightness(); }
+  applySettings(s: Settings) { this.settings = s; this.keymap.set(s.keys ?? {}); this.sfx.volume = s.volume; this.mods = perkMods(validPerks(s.perks)); this.pads.strength = s.rumble === false ? 0 : 1; this.applyBrightness(); }
   setFakeLag(ms: number) { this.conn.fakeLagMs = ms; this.conn.fakeJitterMs = ms > 0 ? ms * 0.1 : 0; }
 
   private sampleInput(): PlayerInput {
@@ -636,6 +636,7 @@ export class Game {
         if (e.target !== this.myId) this.avatars.get(e.target)?.flinch();
         if (e.by === this.myId && e.target !== this.myId) {
           this.hud.hitmarker(e.kill, e.zone === "head");
+          if (this.padActive && e.kill) this.pads.rumble(0.5, 0.3, 140);
           if (this.settings.damageNumbers !== false) this.damageNumber(e.target, e.dmg, e.zone === "head");
           this.sfx.hit(e.zone === "head");
         }
@@ -648,6 +649,7 @@ export class Game {
           }
           this.hud.damage(ang);
           this.sfx.hurt();
+          if (this.padActive) this.pads.rumble(Math.min(1, 0.35 + e.dmg / 120), 0.4, 180);
         }
         break;
       case "kill": {
@@ -1256,6 +1258,7 @@ export class Game {
       const moving = Math.hypot(this.move.vel.x, this.move.vel.z) > 1;
       for (const idx of res.shotIndices) {
         this.viewmodel.fire();
+        if (this.padActive) this.pads.rumble(w.cls === "sniper" || w.cls === "shotgun" ? 0.55 : 0.12, w.cls === "sniper" || w.cls === "shotgun" ? 0.35 : 0.25, w.cls === "sniper" || w.cls === "shotgun" ? 120 : 45);
         this.sfx.shot(w.cls);
         const [dy, dp] = spreadOffset(w, this.weapon.ads, input.seq * 16 + idx, 0, moving, this.mods.hipSpreadMult);
         const dir = lookDir(input.yaw + dy, input.pitch + dp);

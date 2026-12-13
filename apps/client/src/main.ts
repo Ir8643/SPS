@@ -820,6 +820,9 @@ function openSettings(from: typeof settingsReturn) {
   const aa = $<HTMLInputElement>("aim-assist");
   aa.checked = s.aimAssist !== false;
   aa.onchange = () => { s.aimAssist = aa.checked; saveSettings(s); game?.applySettings(s); };
+  const rb = $<HTMLInputElement>("rumble");
+  rb.checked = s.rumble !== false;
+  rb.onchange = () => { s.rumble = rb.checked; saveSettings(s); game?.applySettings(s); };
   const ta = $<HTMLInputElement>("toggle-ads");
   ta.checked = !!s.toggleAds;
   ta.onchange = () => { s.toggleAds = ta.checked; saveSettings(s); game?.applySettings(s); };

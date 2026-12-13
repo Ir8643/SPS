@@ -40,6 +40,7 @@ export interface Settings {
   attachments: Record<string, AttachmentId>;
   damageNumbers: boolean;
   subtitles?: boolean;
+  rumble?: boolean;
   crosshair: { color: string; size: number; thick: number; dot: boolean; dynamic: boolean };
 }
 
