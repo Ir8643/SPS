@@ -446,7 +446,7 @@ export class Match extends DurableObject<Env> {
   private botDropGoal(p: Player): Vec3 | null {
     if (!this.drops.length || !p.alive || p.bot?.targetId || !this.botLow(p)) return null;
     const d = nearestDrop(this.drops, p.move.pos, 15);
-    return d ? { x: d.p[0], y: d.p[1], z: d.p[2] } : null;
+    return d ? { x: d.p[0], y: d.p[1], z: d.p[2], precise: true } as Vec3 : null;
   }
 
   /** ...and pick it up once they're standing on it. */
@@ -1086,9 +1086,11 @@ export class Match extends DurableObject<Env> {
   /** Bots: attackers head for their site (then guard the charge), defenders hold a site or go defuse. */
   private breachGoal(p: Player): Vec3 | null {
     if (!this.sites.length) this.sites = breachSites(this.map);
-    if (this.bomb) return { x: this.bomb.x, y: 0, z: this.bomb.z };
+    // Precise goals (walk-grid routed) only where the bot must stand on the spot: defusing, or planting.
+    const attacking = p.team === this.attackTeam();
+    if (this.bomb) return { x: this.bomb.x, y: 0, z: this.bomb.z, precise: !attacking } as Vec3;
     const s = this.sites[(p.bot?.seed ?? 0) % this.sites.length]!;
-    return { x: s.x, y: 0, z: s.z };
+    return { x: s.x, y: 0, z: s.z, precise: attacking } as Vec3;
   }
 
   private breachState() {
@@ -1155,7 +1157,7 @@ export class Match extends DurableObject<Env> {
     let best: Vec3 | null = null, bd = 25;
     for (const c of this.cores) {
       const d = Math.hypot(c.at.x - p.move.pos.x, c.at.z - p.move.pos.z);
-      if (d < bd) { bd = d; best = { x: c.at.x, y: 0, z: c.at.z }; }
+      if (d < bd) { bd = d; best = { x: c.at.x, y: 0, z: c.at.z, precise: true } as Vec3; }
     }
     return best;
   }
