@@ -54,3 +54,10 @@ export const PLAYER = {
 export const MAX_PLAYERS = 6;
 /** Seconds of lag compensation the server will rewind. */
 export const MAX_REWIND = 0.25;
+
+/** Hardcore: little health, no regeneration, minimal HUD. */
+export const HARDCORE = { maxHealth: 60 } as const;
+/** Full health for a player in this match. */
+export function maxHealthFor(hardcore: boolean | undefined): number {
+  return hardcore ? HARDCORE.maxHealth : PLAYER.maxHealth;
+}
