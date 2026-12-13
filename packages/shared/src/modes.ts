@@ -1,4 +1,4 @@
-export type ModeId = "tdm" | "ffa" | "range" | "harvest" | "hotzone" | "gungame" | "teamgungame" | "slipstream" | "infected" | "elimination" | "oneshot" | "parkour" | "juggernaut" | "strongholds" | "breach";
+export type ModeId = "tdm" | "ffa" | "range" | "harvest" | "hotzone" | "gungame" | "teamgungame" | "slipstream" | "infected" | "elimination" | "oneshot" | "parkour" | "juggernaut" | "strongholds" | "breach" | "relay";
 
 export interface ModeInfo {
   id: ModeId;
@@ -24,11 +24,12 @@ export const MODES: Record<ModeId, ModeInfo> = {
   juggernaut: { id: "juggernaut", name: "Juggernaut", teams: false, scoreLimit: 15, timeLimit: 600, blurb: "One player is the Juggernaut: 450 health, a belt-fed gun, always on radar. Only the Juggernaut scores, a point a kill. Kill the Juggernaut to take over. First to 15." },
   strongholds: { id: "strongholds", name: "Strongholds", teams: true, scoreLimit: 200, timeLimit: 600, blurb: "Capture points A, B and C by standing on them. Each point you hold scores a point a second. First to 200." },
   breach: { id: "breach", name: "Breach", teams: true, scoreLimit: 4, timeLimit: 900, blurb: "No respawns. Attackers plant a charge at site A or B (hold E); defenders stop them or defuse it. Wipe the other team to win too. Sides swap every round. First to 4 rounds." },
+  relay: { id: "relay", name: "Relay", teams: true, scoreLimit: 3, timeLimit: 600, blurb: "Grab the enemy beacon from their base and carry it to yours. Your own beacon must be home to score. Kill a carrier to drop it; touch your dropped beacon to send it home. First to 3." },
   slipstream: { id: "slipstream", name: "Slipstream", teams: true, scoreLimit: 60, timeLimit: 480, blurb: "TDM where kills while sliding, in the air or after a mantle count double. First to 60." },
 };
 /** How the lobby groups modes. Every mode is in exactly one group. */
 export const MODE_GROUPS: Array<{ name: string; modes: ModeId[] }> = [
-  { name: "Team", modes: ["tdm", "slipstream", "strongholds", "hotzone", "harvest", "elimination", "breach", "teamgungame"] },
+  { name: "Team", modes: ["tdm", "slipstream", "strongholds", "relay", "hotzone", "harvest", "elimination", "breach", "teamgungame"] },
   { name: "Free-for-all", modes: ["ffa", "gungame", "oneshot", "juggernaut"] },
   { name: "Party", modes: ["infected"] },
   { name: "Practice", modes: ["parkour", "range"] },

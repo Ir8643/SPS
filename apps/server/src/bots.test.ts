@@ -92,3 +92,32 @@ describe("bot grapple", () => {
     expect(top).toBeGreaterThanOrEqual(4.9);
   });
 });
+
+describe("bot relay runs", () => {
+  it("on every map, a lone bot walks from its spawn onto the enemy beacon, then carries it home", async () => {
+    const { MAPS, MAP_IDS, TICK_SECONDS, newMoveState, stepMovement, relayBases, RELAY } = await import("@sps/shared");
+    const { botThink, newBrain } = await import("./bots.ts");
+    const { newPlayer } = await import("./player.ts");
+    const failed: string[] = [];
+    for (const id of MAP_IDS) {
+      const map = MAPS[id];
+      const [home, away] = relayBases(map);
+      const ctx = { boxes: map.boxes, pads: map.pads, zips: map.zips, speedMult: 1, ads: false, canMove: true };
+      const run = (from: { x: number; y: number; z: number }, to: { x: number; z: number }, reach: number) => {
+        const bot = newPlayer("b", "Bot", 0, null, newBrain(7), 0);
+        bot.alive = true;
+        bot.move = newMoveState({ ...from });
+        for (let t = 0; t < 60 * 60; t++) {
+          const input = botThink(bot, bot.bot!, [bot], map, t, true, [], { x: to.x, y: 0, z: to.z, precise: true } as never);
+          bot.lastInput = input;
+          bot.move = stepMovement(bot.move, input, TICK_SECONDS, ctx);
+          if (Math.hypot(bot.move.pos.x - to.x, bot.move.pos.z - to.z) < reach && bot.move.pos.y < 2) return true;
+        }
+        return false;
+      };
+      if (!run(map.spawns[0]![0]!, away, RELAY.reach)) failed.push(`${id} grab`);
+      if (!run({ x: away.x, y: 0, z: away.z }, home, RELAY.baseRadius)) failed.push(`${id} carry`);
+    }
+    expect(failed).toEqual([]);
+  }, 60000);
+});

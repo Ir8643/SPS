@@ -3,6 +3,7 @@ export type Line =
   | "start" | "lead" | "lost" | "double" | "triple" | "multi" | "streak3" | "streak5" | "streak7"
   | "headshot" | "lastkill" | "win" | "lose" | "draw" | "revenge" | "firstblood"
   | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "overdriveFriendly" | "overdriveEnemy" | "sentryFriendly" | "sentryEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost" | "flagOurs" | "flagLost" | "flagNeutral" | "chargeOurs" | "chargeTheirs" | "defusedOurs" | "defusedTheirs" | "blownOurs" | "blownTheirs"
+  | "beaconTaken" | "beaconGrabbed" | "beaconHome" | "beaconLost" | "beaconScored"
   | "roundWon" | "roundLost" | "roundDraw" | "lastAlive";
 
 const TEXT: Record<Line, string[]> = {
@@ -42,6 +43,11 @@ const TEXT: Record<Line, string[]> = {
   defusedTheirs: ["They defused our charge."],
   blownOurs: ["Target destroyed."],
   blownTheirs: ["We lost the site."],
+  beaconTaken: ["They have our beacon. Stop the carrier."],
+  beaconGrabbed: ["We have their beacon. Cover the carrier."],
+  beaconHome: ["Our beacon is home."],
+  beaconLost: ["They scored on us."],
+  beaconScored: ["Beacon delivered. Point to us.", "Capture! Nice run."],
   roundWon: ["Round is ours.", "Squad wiped. Round won."],
   roundLost: ["We lost the round. Reset."],
   roundDraw: ["Round drawn."],

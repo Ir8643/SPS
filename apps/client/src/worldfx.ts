@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GEAR, type GameMap, type GearId, type WorldState } from "@sps/shared";
+import { GEAR, RELAY, type GameMap, type GearId, type WorldState } from "@sps/shared";
 
 import { PAL } from "./palette.ts";
 import { pickupModel } from "./viewmodel.ts";
@@ -453,6 +453,51 @@ export class WorldFx {
     }
   }
 
+  /** Where a player is drawn right now, so a carried beacon rides the avatar instead of lagging it. Null hides it (my own). */
+  carrierAt: (id: string) => { x: number; y: number; z: number } | null = () => null;
+  private beaconMeshes: Array<{ base: THREE.Group; beacon: THREE.Group; mats: THREE.MeshBasicMaterial[] }> = [];
+
+  /** Relay: a ring and pillar of light at each base, and a floating beacon crystal. */
+  private updateBeacons(list: NonNullable<WorldState["beacons"]> | undefined) {
+    if (!list) { for (const m of this.beaconMeshes) { m.base.visible = false; m.beacon.visible = false; } return; }
+    const mine = this.myTeamOf();
+    list.forEach((b, i) => {
+      let m = this.beaconMeshes[i];
+      if (!m) {
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false });
+        const beamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const base = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.RingGeometry(RELAY.baseRadius - 0.18, RELAY.baseRadius, 48), ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.05;
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.85, 0.25, 16), new THREE.MeshBasicMaterial({ color: 0x334155 }));
+        pad.position.y = 0.12;
+        base.add(ring, pad);
+        base.position.set(b.home.x, 0, b.home.z);
+        const beacon = new THREE.Group();
+        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), coreMat);
+        crystal.scale.y = 1.6;
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 14, 8, 1, true), beamMat);
+        beam.position.y = 7;
+        beacon.add(crystal, beam);
+        this.root.add(base, beacon);
+        m = { base, beacon, mats: [ringMat, beamMat, coreMat] };
+        this.beaconMeshes[i] = m;
+      }
+      const color = b.team === mine ? PAL.allyHex : PAL.enemyHex;
+      for (const mat of m.mats) mat.color.setHex(color);
+      m.base.visible = true;
+      const at = b.carrier ? this.carrierAt(b.carrier) : { x: b.p[0], y: b.p[1], z: b.p[2] };
+      m.beacon.visible = !!at;
+      if (!at) return;
+      // Carried: over the carrier's head. On the ground: bob and spin, blinking while dropped.
+      m.beacon.position.set(at.x, at.y + (b.carrier ? 2.3 : 1.1 + Math.sin(this.t * 2 + i) * 0.12), at.z);
+      m.beacon.rotation.y = this.t * 1.5;
+      (m.mats[1]!).opacity = b.dropped > 0 ? (Math.sin(this.t * 8) > 0 ? 0.28 : 0.08) : 0.16;
+    });
+  }
+
   update(world: WorldState | null, dt: number) {
     this.t += dt;
     this.updatePads();
@@ -473,6 +518,7 @@ export class WorldFx {
     if (!world) return;
     this.updateZone(world.zone, dt);
     this.updateFlags(world.flags);
+    this.updateBeacons(world.beacons);
     this.updateDrops(world.drops ?? []);
     this.updateBreach(world.breach);
     for (const m of this.gear.values()) m.seen = false;

@@ -1,7 +1,7 @@
 import { aimSentry, type Sentry } from "./sentry.ts";
 import { DurableObject } from "cloudflare:workers";
 import {
-  BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, STRONGHOLD, strongholdPoints, stepFlag, type FlagState, DROP, dropsOn, droppable, nearestDrop, type AttachmentId, BREACH, breachSites, attackersIn, siteAt, isRoundMode, type BreachSite, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
+  BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, STRONGHOLD, strongholdPoints, stepFlag, type FlagState, RELAY, newBeacons, stepBeacons, beaconHome, type BeaconState, DROP, dropsOn, droppable, nearestDrop, type AttachmentId, BREACH, breachSites, attackersIn, siteAt, isRoundMode, type BreachSite, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
   GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, MUTATOR_IDS, gravityFor, speedFor, GEAR_REFILL, type Mutator, JUGG, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks, segmentHitsBox,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
@@ -480,10 +480,12 @@ export class Match extends DurableObject<Env> {
 
   private flags: FlagState[] = [];
   private flagAcc = 0;
+  private beacons: BeaconState[] = [];
 
   private resetWorld() {
     this.flags = this.mode === "strongholds" ? strongholdPoints(this.map).map((p) => ({ ...p, r: STRONGHOLD.radius, owner: -1, prog: 0, contested: false })) : [];
     this.flagAcc = 0;
+    this.beacons = this.mode === "relay" ? newBeacons(this.map) : [];
     this.drops = [];
     this.bomb = null;
     this.bombDefused = false;
@@ -634,7 +636,7 @@ export class Match extends DurableObject<Env> {
       let batch: PlayerInput[];
       if (p.bot) {
         this.botScavenge(p);
-        batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.botDropGoal(p) ?? (this.mode === "harvest" ? this.nearestCore(p) : this.mode === "strongholds" ? this.flagGoal(p) : this.mode === "breach" ? this.breachGoal(p) : this.objective()), this.mode === "range", this.botSkill, this.mutator === "headshots")];
+        batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.botDropGoal(p) ?? (this.mode === "harvest" ? this.nearestCore(p) : this.mode === "strongholds" ? this.flagGoal(p) : this.mode === "relay" ? this.relayGoal(p) : this.mode === "breach" ? this.breachGoal(p) : this.objective()), this.mode === "range", this.botSkill, this.mutator === "headshots")];
       }
       else {
         // Process queued inputs; catch up a little if the queue is long.
@@ -886,6 +888,10 @@ export class Match extends DurableObject<Env> {
       case "hotzone":
       case "strongholds":
         by.score += 100;
+        break;
+      case "relay":
+        by.score += 100;
+        if (this.beacons.some((b) => b.carrier === victim.id)) by.score += RELAY.carrierKillScore;
         break;
       case "harvest":
         // The kill itself scores nothing for the team: the core it drops does.
@@ -1172,6 +1178,37 @@ export class Match extends DurableObject<Env> {
     }
   }
 
+  /** Relay: move the beacons, score captures, call out every change. */
+  private stepRelay() {
+    const list = [...this.players.values()].map((p) => ({ id: p.id, team: p.team, alive: p.alive, x: p.move.pos.x, y: p.move.pos.y, z: p.move.pos.z }));
+    for (const ev of stepBeacons(this.beacons, list, TICK_SECONDS)) {
+      const by = ev.by ? this.players.get(ev.by) : undefined;
+      if (by && ev.kind === "grab") by.score += RELAY.grabScore;
+      if (by && ev.kind === "return") by.score += RELAY.returnScore;
+      if (ev.kind === "capture") {
+        const t = 1 - ev.team;
+        if (t === 0 || t === 1) this.teamScore[t]++;
+        if (by) by.score += RELAY.captureScore;
+      }
+      this.events.push({ e: "beacon", kind: ev.kind, team: ev.team, by: ev.by });
+    }
+  }
+
+  /**
+   * Relay bots: a carrier runs home; otherwise bots split by id between chasing
+   * their own stolen or dropped beacon and going for the enemy's.
+   */
+  private relayGoal(p: Player): Vec3 | null {
+    const own = this.beacons.find((b) => b.team === p.team), enemy = this.beacons.find((b) => b.team !== p.team);
+    if (!own || !enemy) return null;
+    if (enemy.carrier === p.id) return { x: own.home.x, y: 0, z: own.home.z, precise: true } as Vec3;
+    const defender = [...p.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 2 === 0;
+    const ownAway = !beaconHome(own);
+    if (ownAway && (defender || own.carrier === null)) return { x: own.p[0], y: 0, z: own.p[2], precise: true } as Vec3;
+    // Escort a teammate carrying the enemy beacon, or go take it.
+    return { x: enemy.p[0], y: 0, z: enemy.p[2], precise: enemy.carrier === null } as Vec3;
+  }
+
   /** Bots in Strongholds go for the nearest point their team does not hold. */
   private flagGoal(p: Player): Vec3 | null {
     const pos = p.move.pos;
@@ -1303,6 +1340,7 @@ export class Match extends DurableObject<Env> {
     this.pulses = this.pulses.filter((p) => p.until > now);
     if (this.zonePoints.length && !frozen) this.stepZone();
     if (this.flags.length && !frozen) this.stepFlags();
+    if (this.beacons.length && !frozen) this.stepRelay();
     if (this.drops.length) this.drops = this.drops.filter((d) => d.until > now);
     if (this.mutator === "bottomless" && !frozen && this.phase === "playing") this.refillGear();
     if (this.mode === "harvest" && !frozen) this.stepCores();
@@ -1421,6 +1459,7 @@ export class Match extends DurableObject<Env> {
       breach: this.mode === "breach" && this.sites.length ? this.breachState() : undefined,
       drops: this.drops.length ? this.drops.map((d) => ({ id: d.id, w: d.w, p: d.p })) : undefined,
       flags: this.flags.length ? this.flags.map((f) => ({ ...f, prog: r(f.prog) })) : undefined,
+      beacons: this.beacons.length ? this.beacons.map((b) => ({ ...b, p: [r(b.p[0]), r(b.p[1]), r(b.p[2])] as [number, number, number], dropped: r(b.dropped) })) : undefined,
       cores: this.mode === "harvest" ? this.cores.map((c) => ({ id: c.id, p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], team: c.team })) : undefined,
       pulses: this.pulses.map((p) => ({ team: p.team, owner: p.owner, left: r(p.until - this.now) })),
       sentries: this.sentries.length ? this.sentries.map((s) => ({ id: s.id, p: [r(s.pos.x), r(s.pos.y), r(s.pos.z)] as [number, number, number], yaw: r(s.yaw), team: s.team, owner: s.ownerId, left: r(s.until - this.now) })) : undefined,

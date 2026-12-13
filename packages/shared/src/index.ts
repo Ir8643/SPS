@@ -15,6 +15,8 @@ export * from "./perks.ts";
 export * from "./streaks.ts";
 export * from "./hotzone.ts";
 export * from "./strongholds.ts";
+export * from "./relay.ts";
+export * from "./nav.ts";
 export * from "./drops.ts";
 export * from "./breach.ts";
 export * from "./snapcodec.ts";

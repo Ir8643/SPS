@@ -19,7 +19,7 @@ export interface DropState {
 }
 
 /** Modes where everyone carries their own loadout, so swapping guns makes sense. */
-const DROP_MODES: readonly ModeId[] = ["tdm", "ffa", "hotzone", "harvest", "strongholds", "slipstream", "elimination"];
+const DROP_MODES: readonly ModeId[] = ["tdm", "ffa", "hotzone", "harvest", "strongholds", "relay", "slipstream", "elimination"];
 
 export function dropsOn(mode: ModeId, mutator: Mutator = "none"): boolean {
   return DROP_MODES.includes(mode) && mutator !== "snipers" && mutator !== "pistols";
