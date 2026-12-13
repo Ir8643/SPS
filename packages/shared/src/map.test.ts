@@ -14,5 +14,23 @@ describe("maps", () => {
       }
     });
   }
-  it("has seven maps", () => expect(MAP_IDS.length).toBe(7));
+  it("has eight maps", () => expect(MAP_IDS.length).toBe(8));
+});
+
+describe("rooftops", () => {
+  it("the crate and AC steps lead onto a corner roof", async () => {
+    const { TICK_SECONDS, emptyInput, newMoveState, stepMovement } = await import("./index.ts");
+    const ctx = { boxes: MAPS.rooftops.boxes, speedMult: 1, ads: false, canMove: true };
+    let s = newMoveState({ x: -17.4, y: 0, z: -20 });
+    // Walk and hop toward a step until standing on top of it.
+    const climb = (yaw: number, top: number) => {
+      for (let i = 0; i < 180 && !(s.grounded && s.mantle < 0 && Math.abs(s.pos.y - top) < 0.05); i++) {
+        s = stepMovement(s, { ...emptyInput(i), forward: 1, jump: i % 20 === 0, yaw }, TICK_SECONDS, ctx);
+      }
+      return s.pos.y;
+    };
+    expect(climb(Math.PI, 1.6)).toBeCloseTo(1.6, 1); // north onto the crate
+    expect(climb(Math.PI / 2, 3.2)).toBeCloseTo(3.2, 1); // west onto the AC unit
+    expect(climb(Math.PI, 5)).toBeCloseTo(5, 1); // north onto the roof
+  });
 });
