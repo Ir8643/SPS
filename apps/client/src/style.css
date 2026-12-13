@@ -352,3 +352,5 @@ body.cb #zone-status .flag.enemy { background: #c2410c; } body.cb #zone-status .
 #use-prompt kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 6px; border-radius: 4px; background: #f8fafc; color: #0f172a; font: 700 12px system-ui, sans-serif; text-align: center; }
 #use-prompt .ammo { color: #94a3b8; margin-left: 6px; font-size: 12px; }
 #hud.replay #vitals, #hud.replay #weapon, #hud.replay #use-prompt, #hud.replay #crosshair { visibility: hidden; }
+#use-prompt .act { height: 3px; margin-top: 5px; background: rgba(255,255,255,0.2); border-radius: 2px; overflow: hidden; }
+#use-prompt .act i { display: block; height: 100%; background: #facc15; }

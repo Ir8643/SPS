@@ -2,7 +2,7 @@
 export type Line =
   | "start" | "lead" | "lost" | "double" | "triple" | "multi" | "streak3" | "streak5" | "streak7"
   | "headshot" | "lastkill" | "win" | "lose" | "draw" | "revenge" | "firstblood"
-  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "overdriveFriendly" | "overdriveEnemy" | "sentryFriendly" | "sentryEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost" | "flagOurs" | "flagLost" | "flagNeutral"
+  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "overdriveFriendly" | "overdriveEnemy" | "sentryFriendly" | "sentryEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost" | "flagOurs" | "flagLost" | "flagNeutral" | "chargeOurs" | "chargeTheirs" | "defusedOurs" | "defusedTheirs" | "blownOurs" | "blownTheirs"
   | "roundWon" | "roundLost" | "roundDraw" | "lastAlive";
 
 const TEXT: Record<Line, string[]> = {
@@ -36,6 +36,12 @@ const TEXT: Record<Line, string[]> = {
   flagOurs: ["Point secured.", "We have the point."],
   flagLost: ["We lost a point.", "They took a point."],
   flagNeutral: ["Point neutralized."],
+  chargeOurs: ["Charge is down. Hold the site."],
+  chargeTheirs: ["They planted the charge. Get it defused."],
+  defusedOurs: ["Charge defused. Nice work."],
+  defusedTheirs: ["They defused our charge."],
+  blownOurs: ["Target destroyed."],
+  blownTheirs: ["We lost the site."],
   roundWon: ["Round is ours.", "Squad wiped. Round won."],
   roundLost: ["We lost the round. Reset."],
   roundDraw: ["Round drawn."],

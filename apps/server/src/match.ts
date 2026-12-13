@@ -1,7 +1,7 @@
 import { aimSentry, type Sentry } from "./sentry.ts";
 import { DurableObject } from "cloudflare:workers";
 import {
-  BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, STRONGHOLD, strongholdPoints, stepFlag, type FlagState, DROP, dropsOn, droppable, nearestDrop, type AttachmentId, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
+  BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, STRONGHOLD, strongholdPoints, stepFlag, type FlagState, DROP, dropsOn, droppable, nearestDrop, type AttachmentId, BREACH, breachSites, attackersIn, siteAt, isRoundMode, type BreachSite, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
   GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, MUTATOR_IDS, gravityFor, type Mutator, JUGG, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
@@ -335,6 +335,9 @@ export class Match extends DurableObject<Env> {
       case "pickup":
         this.pickup(p);
         break;
+      case "act":
+        p.acting = !!msg.on;
+        break;
       case "spray": {
         if (this.phase !== "playing" || !p.alive || this.now - p.lastSprayAt < SPRAY.cooldown) return;
         const eye: Vec3 = { x: p.move.pos.x, y: p.move.pos.y + eyeHeight(p.move), z: p.move.pos.z };
@@ -464,6 +467,11 @@ export class Match extends DurableObject<Env> {
     this.flags = this.mode === "strongholds" ? strongholdPoints(this.map).map((p) => ({ ...p, r: STRONGHOLD.radius, owner: -1, prog: 0, contested: false })) : [];
     this.flagAcc = 0;
     this.drops = [];
+    this.bomb = null;
+    this.bombDefused = false;
+    this.bombBlown = false;
+    this.sites = this.mode === "breach" ? breachSites(this.map) : [];
+    for (const p of this.players.values()) { p.actT = 0; p.acting = false; }
     this.zonePoints = this.mode === "hotzone" ? hotzonePoints(this.map) : [];
     this.zoneIdx = 0;
     this.zoneMovesAt = 0;
@@ -603,10 +611,10 @@ export class Match extends DurableObject<Env> {
 
     for (const p of list) {
       if (!active) { p.inputs = []; continue; }
-      if (!p.alive && now >= p.respawnAt && this.phase === "playing" && this.mode !== "elimination") this.spawn(p);
+      if (!p.alive && now >= p.respawnAt && this.phase === "playing" && !isRoundMode(this.mode)) this.spawn(p);
 
       let batch: PlayerInput[];
-      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.mode === "harvest" ? this.nearestCore(p) : this.mode === "strongholds" ? this.flagGoal(p) : this.objective(), this.mode === "range", this.botSkill, this.mutator === "headshots")];
+      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.mode === "harvest" ? this.nearestCore(p) : this.mode === "strongholds" ? this.flagGoal(p) : this.mode === "breach" ? this.breachGoal(p) : this.objective(), this.mode === "range", this.botSkill, this.mutator === "headshots")];
       else {
         // Process queued inputs; catch up a little if the queue is long.
         const n = p.inputs.length > 6 ? 3 : 1;
@@ -801,7 +809,7 @@ export class Match extends DurableObject<Env> {
     victim.deaths++;
     victim.streak = 0;
     victim.overdriveUntil = 0;
-    victim.respawnAt = this.now + (this.mode === "range" ? 1.2 : this.mode === "elimination" ? ELIM_OUT : PLAYER.respawnTime);
+    victim.respawnAt = this.now + (this.mode === "range" ? 1.2 : isRoundMode(this.mode) ? ELIM_OUT : PLAYER.respawnTime);
     if (this.mode === "oneshot") {
       victim.level = Math.max(0, victim.level - 1);
       if (victim.level === 0) {
@@ -897,6 +905,7 @@ export class Match extends DurableObject<Env> {
         by.score += by.team === 1 ? 100 : 50;
         break;
       case "elimination":
+      case "breach":
         by.score += 100;
         break;
       case "teamgungame":
@@ -964,7 +973,8 @@ export class Match extends DurableObject<Env> {
     for (const p of list) { present[p.team as 0 | 1]++; if (p.alive) alive[p.team as 0 | 1]++; }
     if (!present[0] || !present[1]) return;
     let winner: number | null = -1;
-    if (!alive[0] && !alive[1]) winner = null;
+    if (this.mode === "breach") winner = this.breachWinner(alive);
+    else if (!alive[0] && !alive[1]) winner = null;
     else if (!alive[0]) winner = 1;
     else if (!alive[1]) winner = 0;
     else if (now - this.roundStart >= ELIM_ROUND) {
@@ -981,6 +991,87 @@ export class Match extends DurableObject<Env> {
     // A dead player waits out the break with everyone else.
     for (const p of list) if (!p.alive) p.respawnAt = now + ELIM_OUT;
     this.roundBreakUntil = now + ELIM_BREAK;
+  }
+
+  // ---------------------------------------------------------------- breach
+
+  private sites: BreachSite[] = [];
+  /** The planted charge: where, which site, who planted it, and when it blows. */
+  private bomb: { x: number; y: number; z: number; site: "A" | "B"; by: string; at: number } | null = null;
+  private bombDefused = false;
+  private bombBlown = false;
+
+  private roundTime() { return this.mode === "breach" ? BREACH.roundTime : ELIM_ROUND; }
+  private attackTeam() { return attackersIn(this.roundsPlayed); }
+
+  /** Who wins the Breach round right now, or -1 to play on. */
+  private breachWinner(alive: [number, number]): number | null {
+    const att = this.attackTeam(), def = 1 - att;
+    if (this.bombBlown) return att;
+    if (this.bombDefused) return def;
+    if (this.bomb) return alive[def] ? -1 : att;
+    if (!alive[att]) return def;
+    if (!alive[def]) return att;
+    if (this.now - this.roundStart >= BREACH.roundTime) return def;
+    return -1;
+  }
+
+  /** Planting, defusing and the fuse. Bots hold use whenever they are in place and see no enemy. */
+  private stepBreach() {
+    if (this.phase !== "playing" || this.roundBreakUntil) return;
+    if (!this.sites.length) this.sites = breachSites(this.map);
+    const att = this.attackTeam();
+    if (this.bomb && !this.bombBlown && !this.bombDefused && this.now >= this.bomb.at) {
+      this.bombBlown = true;
+      const by = this.players.get(this.bomb.by) ?? [...this.players.values()].find((p) => p.team === att);
+      const at = { x: this.bomb.x, y: this.bomb.y + 0.5, z: this.bomb.z };
+      if (by) this.explode(by, at, BREACH.blastRadius, BREACH.blastDamage, "charge");
+      this.events.push({ e: "charge", kind: "blown", site: this.bomb.site, team: att });
+      return;
+    }
+    if (this.bombBlown || this.bombDefused) return;
+    for (const p of this.players.values()) {
+      if (!p.alive) { p.actT = 0; continue; }
+      const pos = p.move.pos;
+      const site = siteAt(this.sites, pos.x, pos.z);
+      const canPlant = !this.bomb && p.team === att && site !== null && pos.y < 3;
+      const canDefuse = !!this.bomb && p.team !== att && Math.hypot(this.bomb.x - pos.x, this.bomb.z - pos.z) < BREACH.defuseReach && Math.abs(this.bomb.y - pos.y) < 1.5;
+      // Bots go for it unless someone is close enough to punish them.
+      const foe = p.bot?.targetId ? this.players.get(p.bot.targetId) : undefined;
+      const wants = p.bot ? !foe || !foe.alive || Math.hypot(foe.move.pos.x - pos.x, foe.move.pos.z - pos.z) > 14 : !!p.acting;
+      if (!wants || !(canPlant || canDefuse)) { p.actT = 0; continue; }
+      p.actT = (p.actT ?? 0) + TICK_SECONDS;
+      if (canPlant && p.actT >= BREACH.plantTime) {
+        this.bomb = { x: pos.x, y: pos.y, z: pos.z, site: site!.label, by: p.id, at: this.now + BREACH.fuse };
+        p.score += BREACH.plantScore;
+        p.actT = 0;
+        this.events.push({ e: "charge", kind: "planted", by: p.id, site: site!.label, team: att });
+      } else if (canDefuse && p.actT >= BREACH.defuseTime) {
+        this.bombDefused = true;
+        p.score += BREACH.defuseScore;
+        p.actT = 0;
+        this.events.push({ e: "charge", kind: "defused", by: p.id, site: this.bomb!.site, team: 1 - att });
+      }
+    }
+  }
+
+  /** Bots: attackers head for their site (then guard the charge), defenders hold a site or go defuse. */
+  private breachGoal(p: Player): Vec3 | null {
+    if (!this.sites.length) this.sites = breachSites(this.map);
+    if (this.bomb) return { x: this.bomb.x, y: 0, z: this.bomb.z };
+    const s = this.sites[(p.bot?.seed ?? 0) % this.sites.length]!;
+    return { x: s.x, y: 0, z: s.z };
+  }
+
+  private breachState() {
+    const r = (n: number) => Math.round(n * 100) / 100;
+    const act = [...this.players.values()].filter((p) => (p.actT ?? 0) > 0).map((p) => ({ id: p.id, kind: (this.bomb ? "defuse" : "plant") as "plant" | "defuse", t: r(Math.min(1, (p.actT ?? 0) / (this.bomb ? BREACH.defuseTime : BREACH.plantTime))) }));
+    return {
+      attack: this.attackTeam(),
+      sites: this.sites,
+      bomb: this.bomb && !this.bombBlown ? { x: r(this.bomb.x), y: r(this.bomb.y), z: r(this.bomb.z), site: this.bomb.site, left: r(Math.max(0, this.bomb.at - this.now)) } : undefined,
+      act: act.length ? act : undefined,
+    };
   }
 
   /** Rounds played so far plus the one in progress (draws count). */
@@ -1181,7 +1272,8 @@ export class Match extends DurableObject<Env> {
     if (this.mode === "harvest" && !frozen) this.stepCores();
     if (this.mode === "infected") this.stepInfected(frozen);
     if (this.sentries.length && !frozen) this.stepSentries();
-    if (this.mode === "elimination" && !frozen) this.stepElimination();
+    if (this.mode === "breach" && !frozen) this.stepBreach();
+    if (isRoundMode(this.mode) && !frozen) this.stepElimination();
     if (this.mortars.length) {
       const due = this.mortars.filter((m) => m.time <= now);
       this.mortars = this.mortars.filter((m) => m.time > now);
@@ -1262,6 +1354,7 @@ export class Match extends DurableObject<Env> {
       smoke: this.smokes.map((c) => ({ p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], r: c.radius, left: r(c.until - this.now) })),
       down: this.barrels.flatMap((b, i) => (this.barrelDownUntil[i]! > 0 ? [b.prop] : [])),
       zone: this.zonePoints.length ? this.zone() : undefined,
+      breach: this.mode === "breach" && this.sites.length ? this.breachState() : undefined,
       drops: this.drops.length ? this.drops.map((d) => ({ id: d.id, w: d.w, p: d.p })) : undefined,
       flags: this.flags.length ? this.flags.map((f) => ({ ...f, prog: r(f.prog) })) : undefined,
       cores: this.mode === "harvest" ? this.cores.map((c) => ({ id: c.id, p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], team: c.team })) : undefined,
@@ -1303,7 +1396,9 @@ export class Match extends DurableObject<Env> {
     this.events = [];
     let timeLeft = this.phase === "playing" ? Math.max(0, this.limits().timeLimit - (this.now - this.startedAt)) : this.limits().timeLimit;
     // Elimination shows the round clock (frozen during the break), never past the match clock.
-    if (this.mode === "elimination") timeLeft = Math.min(timeLeft, this.roundBreakUntil ? 0 : Math.max(0, ELIM_ROUND - Math.max(0, this.now - this.roundStart)));
+    if (isRoundMode(this.mode)) timeLeft = Math.min(timeLeft, this.roundBreakUntil ? 0 : Math.max(0, this.roundTime() - Math.max(0, this.now - this.roundStart)));
+    // Breach: once the charge is down, the clock is its fuse.
+    if (this.bomb && !this.roundBreakUntil) timeLeft = Math.max(0, this.bomb.at - this.now);
     const world = this.worldState();
     const slots = new Map([...this.players.values()].map((p) => [p.id, p.slot]));
     const packed = encodePlayers(players, (id) => slots.get(id) ?? 255);

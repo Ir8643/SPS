@@ -10,15 +10,17 @@ import { STREAKS, type StreakId } from "./streaks.ts";
 import type { ZoneState } from "./hotzone.ts";
 import type { FlagState } from "./strongholds.ts";
 import type { DropState } from "./drops.ts";
+import type { BreachState } from "./breach.ts";
 
 /** What a kill or hit came from. */
-export type KillSource = WeaponId | GearId | "barrel" | "fire" | "shock" | "mortar" | "sentry";
+export type KillSource = WeaponId | GearId | "barrel" | "fire" | "shock" | "mortar" | "sentry" | "charge";
 export function sourceName(id: KillSource): string {
   if (id in WEAPONS) return WEAPONS[id as WeaponId].name;
   if (id in GEAR) return GEAR[id as GearId].name;
   if (id === "barrel") return "Explosive barrel";
   if (id === "mortar") return STREAKS.mortar.name;
   if (id === "sentry") return STREAKS.sentry.name;
+  if (id === "charge") return "Breach charge";
   return ZONE_NAMES[id as "fire" | "shock"];
 }
 
@@ -105,6 +107,8 @@ export type GameEvent =
   /** Strongholds: a point was captured by team, or knocked back to neutral (team -1). */
   | { e: "flag"; label: string; team: number }
   | { e: "pickup"; by: string; w: WeaponId }
+  /** Breach: the charge was planted, defused or went off. */
+  | { e: "charge"; kind: "planted" | "defused" | "blown"; by?: string; site: string; team: number }
   | { e: "kill"; killer: string; victim: string; weapon: KillSource; headshot: boolean; trick: boolean }
   | { e: "boom"; at: Vec3; size?: number }
   | { e: "throw"; by: string; gear: GearId }
@@ -154,6 +158,8 @@ export interface WorldState {
   flags?: FlagState[];
   /** Guns lying on the floor, in loadout modes. */
   drops?: DropState[];
+  /** Breach sites, the attacking team and the charge, in that mode only. */
+  breach?: BreachState;
   /** Sentry turrets: where, which way they face, and seconds left. */
   sentries?: Array<{ id: number; p: [number, number, number]; yaw: number; team: number; owner: string; left: number }>;
 }
@@ -181,6 +187,8 @@ export type ClientMessage =
   | { t: "spray" }
   /** Swap the gun in hand for the dropped gun at my feet. */
   | { t: "pickup" }
+  /** Breach: start (on) or stop holding use to plant or defuse. */
+  | { t: "act"; on: boolean }
   /** Parkour: go back to the start, or report a finished run (ms). */
   | { t: "restart" }
   | { t: "trial"; ms: number }

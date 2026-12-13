@@ -36,6 +36,9 @@ export interface Player {
   lastMarkAt: number;
   lastSayAt: number;
   lastSprayAt: number;
+  /** Breach: holding use, and for how long. */
+  acting?: boolean;
+  actT?: number;
   lastTrialAt: number;
   /** Last time this person touched the controls. */
   activeAt?: number;
