@@ -436,6 +436,24 @@ export class Match extends DurableObject<Env> {
     while (this.drops.length > DROP.max) this.drops.shift();
   }
 
+  /** A bot running dry: its gun has less than one and a half magazines left in total. */
+  private botLow(p: Player) {
+    const ws = p.weapon, s = ws.slot, w = ws.loadout[s];
+    return !!w && droppable(w) && ws.ammo[s]! + ws.reserve[s]! < withAttachment(weapon(w), ws.att?.[s]).mag * 1.5;
+  }
+
+  /** Bots low on ammo walk to a dropped gun nearby (15 m) when nobody is shooting at them. */
+  private botDropGoal(p: Player): Vec3 | null {
+    if (!this.drops.length || !p.alive || p.bot?.targetId || !this.botLow(p)) return null;
+    const d = nearestDrop(this.drops, p.move.pos, 15);
+    return d ? { x: d.p[0], y: d.p[1], z: d.p[2] } : null;
+  }
+
+  /** ...and pick it up once they're standing on it. */
+  private botScavenge(p: Player) {
+    if (this.drops.length && p.alive && this.botLow(p) && nearestDrop(this.drops, p.move.pos)) this.pickup(p);
+  }
+
   /** Swap the gun in hand for the nearest one on the floor; the same gun just tops up ammo. */
   private pickup(p: Player) {
     if (this.phase !== "playing" || !p.alive) return;
@@ -614,7 +632,10 @@ export class Match extends DurableObject<Env> {
       if (!p.alive && now >= p.respawnAt && this.phase === "playing" && !isRoundMode(this.mode)) this.spawn(p);
 
       let batch: PlayerInput[];
-      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.mode === "harvest" ? this.nearestCore(p) : this.mode === "strongholds" ? this.flagGoal(p) : this.mode === "breach" ? this.breachGoal(p) : this.objective(), this.mode === "range", this.botSkill, this.mutator === "headshots")];
+      if (p.bot) {
+        this.botScavenge(p);
+        batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.botDropGoal(p) ?? (this.mode === "harvest" ? this.nearestCore(p) : this.mode === "strongholds" ? this.flagGoal(p) : this.mode === "breach" ? this.breachGoal(p) : this.objective()), this.mode === "range", this.botSkill, this.mutator === "headshots")];
+      }
       else {
         // Process queued inputs; catch up a little if the queue is long.
         const n = p.inputs.length > 6 ? 3 : 1;
