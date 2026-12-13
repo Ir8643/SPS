@@ -32,6 +32,7 @@ export class WorldFx {
   private t = 0;
 
   constructor(map: GameMap, private myTeamOf: () => number, lights = true) {
+    this.addPads(map);
     for (const z of map.zones ?? []) {
       const w = z.max.x - z.min.x, d = z.max.z - z.min.z;
       const color = z.kind === "fire" ? 0xff6a1a : 0x5ad1ff;
@@ -65,6 +66,38 @@ export class WorldFx {
   }
 
   setProps(group: THREE.Object3D) { this.props = group; }
+
+  /** Launch pads: a metal ring, a glowing disc and chevrons that rise toward the landing spot. No lights, so it stays cheap on phones. */
+  private padFx: THREE.Object3D[] = [];
+  private addPads(map: GameMap) {
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.7, roughness: 0.35 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0x5cf2b5, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+    const chevMat = new THREE.MeshBasicMaterial({ color: 0x9dffd8, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const chevShape = new THREE.Shape();
+    chevShape.moveTo(-0.35, 0); chevShape.lineTo(0, 0.28); chevShape.lineTo(0.35, 0); chevShape.lineTo(0.35, 0.1); chevShape.lineTo(0, 0.38); chevShape.lineTo(-0.35, 0.1);
+    const chevGeo = new THREE.ShapeGeometry(chevShape);
+    for (const p of map.pads ?? []) {
+      const g = new THREE.Group();
+      g.position.set(p.at.x, p.at.y, p.at.z);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(p.r + 0.12, p.r + 0.2, 0.12, 24), ringMat);
+      ring.position.y = 0.06;
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(p.r, 24), glowMat);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = 0.13;
+      g.add(ring, disc);
+      // Chevrons point along the launch direction.
+      const yaw = Math.atan2(p.to.x - p.at.x, p.to.z - p.at.z);
+      for (let i = 0; i < 3; i++) {
+        const c = new THREE.Mesh(chevGeo, chevMat);
+        c.rotation.set(0, yaw, 0);
+        c.userData.phase = i / 3;
+        g.add(c);
+      }
+      g.userData.yaw = yaw;
+      this.root.add(g);
+      this.padFx.push(g);
+    }
+  }
 
   private makeGear(g: GearId, team: number): GearMesh {
     const def = GEAR[g];
@@ -172,6 +205,18 @@ export class WorldFx {
 
   update(world: WorldState | null, dt: number) {
     this.t += dt;
+    for (const g of this.padFx) {
+      const yaw = g.userData.yaw as number;
+      for (const c of g.children) {
+        if (c.userData.phase === undefined) continue;
+        const ph = (this.t * 0.9 + (c.userData.phase as number)) % 1;
+        const along = -0.4 + ph * 0.8;
+        c.position.set(Math.sin(yaw) * along, 0.16 + ph * 0.9, Math.cos(yaw) * along);
+        ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.8;
+        c.scale.setScalar(1 - ph * 0.4);
+        c.visible = ph < 0.92;
+      }
+    }
     for (const z of this.zoneFx) {
       const f = z.kind === "fire" ? 3 + Math.sin(this.t * 13 + z.seed) * 0.8 + Math.random() * 0.8 : Math.random() < 0.15 ? 6 : 1.5;
       if (z.light) z.light.intensity = f;

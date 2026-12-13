@@ -5,6 +5,7 @@ import {
   playerHeight, rayWorld, sourceName, GEAR, WEAPONS, STREAKS, nextStreak, overdriveMods, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
+  jumpVelocity,
   maxHealthFor,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
@@ -511,6 +512,7 @@ export class Game {
   private moveCtx(ws: WeaponState) {
     return {
       boxes: this.map.boxes,
+      pads: this.map.pads,
       speedMult: activeWeapon(ws).moveMult * this.liveMods().speedMult * (this.stun > 0 ? 0.55 : 1) * (this.mode === "infected" && this.teamOf(this.myId) === 1 ? 1.08 : 1),
       ads: ws.ads > 0.5,
       canMove: this.alive && this.phase === "playing",
@@ -928,7 +930,10 @@ export class Game {
       this.camLandV -= impact * 1.6;
     }
     if (!reloadingBefore && this.weapon.reload > 0 && performance.now() - this.lastAmmoReload > 500) { this.sfx.reload(); this.lastAmmoReload = performance.now(); }
-    if (wasGrounded && !this.move.grounded && this.move.vel.y > 0) this.sfx.jump();
+    if (wasGrounded && !this.move.grounded && this.move.vel.y > 0) {
+      if (this.move.vel.y > jumpVelocity() * 1.3) this.sfx.launch();
+      else this.sfx.jump();
+    }
     if (this.move.slide > 0 && !this.wasSliding) this.sfx.slide();
     if (this.move.mantle >= 0 && !wasMantling) this.sfx.mantle();
     this.wasSliding = this.move.slide > 0;
