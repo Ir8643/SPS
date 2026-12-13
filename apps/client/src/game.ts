@@ -184,7 +184,11 @@ export class Game {
       this.scene.add(props);
       this.worldFx.setProps(props);
     });
-    this.particles = applyAtmosphere(this.scene, this.map, this.quality, this.tod).particles;
+    const atmo = applyAtmosphere(this.scene, this.map, this.quality, this.tod);
+    this.particles = atmo.particles;
+    // Brightness scales the two scene lights; their base strength is kept so the slider can move live.
+    this.lights = [[atmo.sun, atmo.sun.intensity], [atmo.hemi, atmo.hemi.intensity]];
+    this.applyBrightness();
     for (let i = 0; i < this.quality.lights; i++) { const l = new THREE.PointLight(0xff9a40, 0, 15); this.lightPool.push(l); this.scene.add(l); }
     this.stopAmbience = this.sfx.ambience(ATMO[this.map.id].ambience);
     this.vmScene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2.2));
@@ -378,7 +382,9 @@ export class Game {
   private overdrive = 0;
   /** Perk modifiers, plus Overdrive while it runs; must match the server for prediction. */
   private liveMods(): PerkMods { return this.overdrive > 0 ? overdriveMods(this.mods) : this.mods; }
-  applySettings(s: Settings) { this.settings = s; this.keymap.set(s.keys ?? {}); this.sfx.volume = s.volume; this.mods = perkMods(validPerks(s.perks)); }
+  private lights: Array<[THREE.Light, number]> = [];
+  private applyBrightness() { const b = this.settings.brightness ?? 1; for (const [l, base] of this.lights) l.intensity = base * b; }
+  applySettings(s: Settings) { this.settings = s; this.keymap.set(s.keys ?? {}); this.sfx.volume = s.volume; this.mods = perkMods(validPerks(s.perks)); this.applyBrightness(); }
   setFakeLag(ms: number) { this.conn.fakeLagMs = ms; this.conn.fakeJitterMs = ms > 0 ? ms * 0.1 : 0; }
 
   private sampleInput(): PlayerInput {

@@ -199,7 +199,7 @@ export function timeOfDay(base: Atmo, tod: TimeOfDay): Atmo {
   return base;
 }
 
-export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: boolean; shadowSize: number; detail: number } = { shadows: true, shadowSize: 2048, detail: 1 }, tod: TimeOfDay = "default"): { sun: THREE.DirectionalLight; particles: Particles | null } {
+export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: boolean; shadowSize: number; detail: number } = { shadows: true, shadowSize: 2048, detail: 1 }, tod: TimeOfDay = "default"): { sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; particles: Particles | null } {
   const a = timeOfDay(ATMO[map.id], tod);
   scene.background = new THREE.Color(a.horizon);
   scene.fog = new THREE.Fog(a.horizon, a.fogNear, map.half * 4.5);
@@ -207,7 +207,8 @@ export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: 
   const sky = skyline(map, a, q.detail, tod);
   mergeStatic(sky);
   scene.add(sky);
-  scene.add(new THREE.HemisphereLight(new THREE.Color(a.top).lerp(new THREE.Color(0xffffff), 0.6), 0x40403a, a.hemi));
+  const hemi = new THREE.HemisphereLight(new THREE.Color(a.top).lerp(new THREE.Color(0xffffff), 0.6), 0x40403a, a.hemi);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(a.sun, a.sunIntensity);
   sun.position.set(...a.sunDir);
   sun.castShadow = q.shadows;
@@ -218,5 +219,5 @@ export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: 
   scene.add(sun);
   const particles = a.particles && q.detail > 0.2 ? new Particles(a.particles, map.half, q.detail) : null;
   if (particles) scene.add(particles.points);
-  return { sun, particles };
+  return { sun, hemi, particles };
 }

@@ -723,6 +723,7 @@ function openSettings(from: typeof settingsReturn) {
   bind("psens", s.padSens ?? 1, (v) => v.toFixed(2), (v) => (s.padSens = v));
   bind("tscale", s.touchScale ?? 1, (v) => `${Math.round(v * 100)}%${game ? " (next match)" : ""}`, (v) => (s.touchScale = v));
   bind("fov", s.fov, (v) => `${v}°`, (v) => (s.fov = v));
+  bind("bright", s.brightness ?? 1, (v) => `${Math.round(v * 100)}%`, (v) => { s.brightness = v; game?.applySettings(s); });
   bind("vol", s.volume, (v) => `${Math.round(v * 100)}%`, (v) => { s.volume = v; sfx.volume = v; });
   bind("music", s.music, (v) => `${Math.round(v * 100)}%`, (v) => { s.music = v; music.setVolume(v); if (v > 0 && audioReady) music.play(game ? "match" : "menu"); });
   bind("lag", Number($<HTMLInputElement>("lag").value), (v) => `${v} ms`, (v) => game?.setFakeLag(v));
