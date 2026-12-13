@@ -18,6 +18,7 @@ import { loadAssets } from "./assets.ts";
 import { WorldFx } from "./worldfx.ts";
 import { PAL } from "./palette.ts";
 import { Sprays } from "./sprays.ts";
+import { Decals } from "./decals.ts";
 import { Ropes } from "./ropes.ts";
 import { Course, fmtTime } from "./course.ts";
 import { Radar } from "./radar.ts";
@@ -213,6 +214,7 @@ export class Game {
     if (TOUCH) this.touch = new TouchControls(settings.touchScale ?? 1);
     if (this.touch) { this.touch.root.hidden = true; this.hud.root.appendChild(this.touch.root); }
     this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId), this.quality.lights > 0);
+    this.decals = new Decals(this.scene, this.map.boxes);
     this.worldFx.carrierAt = (id) => (id === this.myId ? null : this.avatars.get(id)?.root.position ?? null);
     this.scene.add(this.worldFx.root);
     this.scene.add(this.sprays.root);
@@ -900,6 +902,7 @@ export class Game {
     this.hud.zone(`<b>PARKOUR</b> ${fmtTime(c.elapsed(now))} &middot; ${status}${pb ? ` &middot; Best ${fmtTime(pb)}` : ""}${hint ? `<div class="hint">${esc(hint)}</div>` : ""}`, c.finished !== null ? "ally" : "");
   }
   private sprays = new Sprays();
+  private decals!: Decals;
   private ropes = new Ropes();
   private lastSpray = -99;
   /** Tag the wall you're looking at with your calling card emblem. */
@@ -1160,6 +1163,19 @@ export class Game {
 
   // ------------------------------------------------------------- effects
 
+  /** True if the shot passes through someone before reaching distance d (no bullet hole behind them). */
+  private rayNearPlayer(o: Vec3, dir: Vec3, d: number) {
+    const h = Math.hypot(dir.x, dir.z) || 1e-6;
+    for (const p of this.latest) {
+      if (p.id === this.myId || !p.alive) continue;
+      const t = ((p.pos.x - o.x) * dir.x + (p.pos.z - o.z) * dir.z) / (h * h);
+      if (t <= 0 || t >= d) continue;
+      const y = o.y + dir.y * t;
+      if (Math.hypot(o.x + dir.x * t - p.pos.x, o.z + dir.z * t - p.pos.z) < 0.6 && y > p.pos.y - 0.1 && y < p.pos.y + 2) return true;
+    }
+    return false;
+  }
+
   private tracer(from: Vec3, to: Vec3, color: number) {
     const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(from.x, from.y - 0.1, from.z), new THREE.Vector3(to.x, to.y, to.z)]);
     const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 });
@@ -1246,6 +1262,7 @@ export class Game {
         const d = rayWorld(eye, dir, this.map.boxes, 250);
         const muzzle = { x: eye.x + dir.x * 0.6 + Math.cos(this.yaw) * 0.15 * (1 - this.weapon.ads), y: eye.y - 0.1, z: eye.z + dir.z * 0.6 - Math.sin(this.yaw) * 0.15 * (1 - this.weapon.ads) };
         this.tracer(muzzle, { x: eye.x + dir.x * d, y: eye.y + dir.y * d, z: eye.z + dir.z * d }, 0xfff3c4);
+        if (d < 250 && !this.rayNearPlayer(eye, dir, d)) this.decals.add({ x: eye.x + dir.x * d, y: eye.y + dir.y * d, z: eye.z + dir.z * d });
         const [side, up] = recoilFor(w, idx);
         this.pitch = Math.min(1.5, this.pitch + up * (1 - this.weapon.ads * 0.35) * this.mods.recoilMult);
         this.yaw += side * (1 - this.weapon.ads * 0.35) * this.mods.recoilMult;
@@ -1649,6 +1666,7 @@ export class Game {
     this.running = false;
     this.tips.dispose();
     this.sprays.dispose();
+    this.decals.dispose();
     this.ropes.dispose();
     this.course?.dispose();
     for (const n of this.dmgNums) n.el.remove();
