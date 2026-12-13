@@ -200,3 +200,28 @@ body.touch #weapon-name { display: none; }
 body.touch #streak { margin-bottom: 0; }
 #touch .t-btn .n { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: #111; font-size: 11px; display: grid; place-items: center; }
 #touch .t-btn.empty { opacity: 0.35; }
+/* Loadout screen */
+#armory { place-items: stretch; background: radial-gradient(ellipse at 50% 40%, rgba(249,115,22,0.16), transparent 60%), #0b0f14; }
+.armory { display: grid; grid-template-columns: 230px minmax(260px, 1fr) minmax(320px, 1.2fr); gap: 18px; padding: calc(18px + var(--st)) calc(20px + var(--sr)) calc(18px + var(--sb)) calc(20px + var(--sl)); height: 100dvh; }
+.arm-left, .arm-right { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.arm-center { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+#gun-preview { flex: 1; min-height: 180px; width: 100%; touch-action: none; cursor: grab; }
+#gun-stats { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+.statlines { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 8px; } .statlines div { display: flex; justify-content: space-between; border-bottom: 1px solid #1a212c; padding: 2px 0; } .statlines span { color: var(--muted); }
+.classlist { display: flex; flex-direction: column; gap: 6px; }
+.classitem { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; cursor: pointer; font-size: 12px; color: var(--muted); background: #0e131a; }
+.classitem b { display: block; color: var(--text); font-size: 14px; } .classitem.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.classsum { font-size: 13px; line-height: 1.5; margin-top: auto; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; position: sticky; top: -14px; background: var(--panel); padding: 2px 0 6px; z-index: 1; }
+.tabs button { padding: 6px 12px; font-size: 13px; background: transparent; } .tabs button.on { background: var(--accent); border-color: var(--accent); color: #111; }
+.arm-right .cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.lobby-loadout { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.lobby-loadout #lobby-class-summary { flex: 1; min-width: 200px; font-size: 13px; }
+.classchips { display: flex; gap: 6px; } .classchip { padding: 6px 12px; font-size: 13px; } .classchip.sel { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 900px), (max-height: 500px) {
+  .armory { grid-template-columns: 170px 1fr 1.3fr; gap: 10px; }
+  .arm-left h2 { font-size: 16px; margin: 0; } .classsum { display: none; }
+  #gun-stats { padding: 8px 10px; font-size: 11px; } #gun-stats h3 { font-size: 13px; }
+}
+@media (max-width: 600px) and (orientation: portrait) { .armory { grid-template-columns: 1fr; grid-auto-rows: min-content; overflow: auto; height: auto; min-height: 100dvh; } #gun-preview { height: 200px; flex: none; } }
+@media (max-height: 500px), (max-width: 700px) { #arm-tabs { flex-wrap: nowrap; overflow-x: auto; flex-shrink: 0; scrollbar-width: none; } #arm-tabs button { padding: 5px 8px; font-size: 12px; flex: none; } }

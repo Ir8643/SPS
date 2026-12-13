@@ -1,3 +1,4 @@
+import { DEFAULT_CLASSES, type ClassSlot } from "./armory.ts";
 export interface Settings {
   name: string;
   sensitivity: number;
@@ -13,10 +14,12 @@ export interface Settings {
   camos: Record<string, string>;
   killcam: boolean;
   quality: "auto" | "low" | "medium" | "high";
+  classes: ClassSlot[];
+  activeClass: number;
 }
 
 const KEY = "sps.settings";
-const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"], announcer: true, camos: {}, killcam: true, quality: "auto" };
+const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"], announcer: true, camos: {}, killcam: true, quality: "auto", classes: DEFAULT_CLASSES.map((c) => ({ ...c, perks: [...c.perks] })), activeClass: 0 };
 
 export function loadSettings(): Settings {
   try {
