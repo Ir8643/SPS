@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GEAR, type GameMap, type GearId, type WorldState } from "@sps/shared";
 
 import { PAL } from "./palette.ts";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 function softTexture(): THREE.Texture {
   const c = document.createElement("canvas");
@@ -68,57 +69,75 @@ export class WorldFx {
 
   setProps(group: THREE.Object3D) { this.props = group; }
 
-  /** Ziplines: a dark cable with an anchor block and a short post at each end. */
+  /** Ziplines: a dark cable with an anchor block and a short post at each end. Merged into two meshes for all lines. */
   private addZips(map: GameMap) {
-    const cableMat = new THREE.MeshStandardMaterial({ color: 0x23262b, metalness: 0.8, roughness: 0.4 });
-    const anchorMat = new THREE.MeshStandardMaterial({ color: 0xd9a63a, metalness: 0.5, roughness: 0.5 });
-    for (const z of map.zips ?? []) {
+    const zips = map.zips ?? [];
+    if (!zips.length) return;
+    const dark: THREE.BufferGeometry[] = [], gold: THREE.BufferGeometry[] = [];
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const z of zips) {
       const a = new THREE.Vector3(z.a.x, z.a.y, z.a.z), b = new THREE.Vector3(z.b.x, z.b.y, z.b.z);
-      const len = a.distanceTo(b);
-      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 6), cableMat);
-      cable.position.copy(a).add(b).multiplyScalar(0.5);
-      cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-      this.root.add(cable);
+      const cable = new THREE.CylinderGeometry(0.035, 0.035, a.distanceTo(b), 6);
+      cable.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, b.clone().sub(a).normalize()));
+      const mid = a.clone().add(b).multiplyScalar(0.5);
+      cable.translate(mid.x, mid.y, mid.z);
+      dark.push(cable);
       for (const end of [a, b]) {
-        const anchor = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), anchorMat);
-        anchor.position.copy(end);
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.1, 8), cableMat);
-        post.position.copy(end).setY(end.y - 1.55);
-        this.root.add(anchor, post);
+        gold.push(new THREE.BoxGeometry(0.3, 0.3, 0.3).translate(end.x, end.y, end.z));
+        dark.push(new THREE.CylinderGeometry(0.07, 0.09, 3.1, 8).translate(end.x, end.y - 1.55, end.z));
       }
     }
+    this.root.add(
+      new THREE.Mesh(mergeGeometries(dark.map((g) => g.toNonIndexed())), new THREE.MeshStandardMaterial({ color: 0x23262b, metalness: 0.8, roughness: 0.4 })),
+      new THREE.Mesh(mergeGeometries(gold.map((g) => g.toNonIndexed())), new THREE.MeshStandardMaterial({ color: 0xd9a63a, metalness: 0.5, roughness: 0.5 })),
+    );
   }
 
-  /** Launch pads: a metal ring, a glowing disc and chevrons that rise toward the landing spot. No lights, so it stays cheap on phones. */
-  private padFx: THREE.Object3D[] = [];
+  /** Launch pads: a metal ring, a glowing disc and chevrons that rise toward the landing spot.
+   * Rings and discs are merged and the chevrons are one instanced mesh, so every pad on a map costs three draws. No lights. */
+  private padChevrons: THREE.InstancedMesh | null = null;
+  private padYaws: Array<{ x: number; y: number; z: number; yaw: number }> = [];
   private addPads(map: GameMap) {
-    const ringMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.7, roughness: 0.35 });
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0x5cf2b5, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
-    const chevMat = new THREE.MeshBasicMaterial({ color: 0x9dffd8, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const chevShape = new THREE.Shape();
-    chevShape.moveTo(-0.35, 0); chevShape.lineTo(0, 0.28); chevShape.lineTo(0.35, 0); chevShape.lineTo(0.35, 0.1); chevShape.lineTo(0, 0.38); chevShape.lineTo(-0.35, 0.1);
-    const chevGeo = new THREE.ShapeGeometry(chevShape);
-    for (const p of map.pads ?? []) {
-      const g = new THREE.Group();
-      g.position.set(p.at.x, p.at.y, p.at.z);
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(p.r + 0.12, p.r + 0.2, 0.12, 24), ringMat);
-      ring.position.y = 0.06;
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(p.r, 24), glowMat);
-      disc.rotation.x = -Math.PI / 2;
-      disc.position.y = 0.13;
-      g.add(ring, disc);
-      // Chevrons point along the launch direction.
-      const yaw = Math.atan2(p.to.x - p.at.x, p.to.z - p.at.z);
-      for (let i = 0; i < 3; i++) {
-        const c = new THREE.Mesh(chevGeo, chevMat);
-        c.rotation.set(0, yaw, 0);
-        c.userData.phase = i / 3;
-        g.add(c);
-      }
-      g.userData.yaw = yaw;
-      this.root.add(g);
-      this.padFx.push(g);
+    const pads = map.pads ?? [];
+    if (!pads.length) return;
+    const rings: THREE.BufferGeometry[] = [], discs: THREE.BufferGeometry[] = [];
+    for (const p of pads) {
+      rings.push(new THREE.CylinderGeometry(p.r + 0.12, p.r + 0.2, 0.12, 24).translate(p.at.x, p.at.y + 0.06, p.at.z).toNonIndexed());
+      discs.push(new THREE.CircleGeometry(p.r, 24).rotateX(-Math.PI / 2).translate(p.at.x, p.at.y + 0.13, p.at.z).toNonIndexed());
+      this.padYaws.push({ ...p.at, yaw: Math.atan2(p.to.x - p.at.x, p.to.z - p.at.z) });
     }
+    this.root.add(
+      new THREE.Mesh(mergeGeometries(rings), new THREE.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.7, roughness: 0.35 })),
+      new THREE.Mesh(mergeGeometries(discs), new THREE.MeshBasicMaterial({ color: 0x5cf2b5, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })),
+    );
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.35, 0); shape.lineTo(0, 0.28); shape.lineTo(0.35, 0); shape.lineTo(0.35, 0.1); shape.lineTo(0, 0.38); shape.lineTo(-0.35, 0.1);
+    const chev = new THREE.InstancedMesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0x9dffd8, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), pads.length * 3);
+    chev.frustumCulled = false;
+    this.padChevrons = chev;
+    this.root.add(chev);
+  }
+
+  private chevM = new THREE.Matrix4();
+  private chevQ = new THREE.Quaternion();
+  private chevP = new THREE.Vector3();
+  private chevS = new THREE.Vector3();
+  private updatePads() {
+    const chev = this.padChevrons;
+    if (!chev) return;
+    let i = 0;
+    for (const p of this.padYaws) {
+      this.chevQ.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw);
+      for (let k = 0; k < 3; k++) {
+        const ph = (this.t * 0.9 + k / 3) % 1;
+        const along = -0.4 + ph * 0.8;
+        this.chevP.set(p.x + Math.sin(p.yaw) * along, p.y + 0.16 + ph * 0.9, p.z + Math.cos(p.yaw) * along);
+        // Fade out at the top by shrinking to nothing.
+        this.chevS.setScalar(ph < 0.92 ? 1 - ph * 0.4 : 0);
+        chev.setMatrixAt(i++, this.chevM.compose(this.chevP, this.chevQ, this.chevS));
+      }
+    }
+    chev.instanceMatrix.needsUpdate = true;
   }
 
   private makeGear(g: GearId, team: number): GearMesh {
@@ -227,18 +246,7 @@ export class WorldFx {
 
   update(world: WorldState | null, dt: number) {
     this.t += dt;
-    for (const g of this.padFx) {
-      const yaw = g.userData.yaw as number;
-      for (const c of g.children) {
-        if (c.userData.phase === undefined) continue;
-        const ph = (this.t * 0.9 + (c.userData.phase as number)) % 1;
-        const along = -0.4 + ph * 0.8;
-        c.position.set(Math.sin(yaw) * along, 0.16 + ph * 0.9, Math.cos(yaw) * along);
-        ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.8;
-        c.scale.setScalar(1 - ph * 0.4);
-        c.visible = ph < 0.92;
-      }
-    }
+    this.updatePads();
     for (const z of this.zoneFx) {
       const f = z.kind === "fire" ? 3 + Math.sin(this.t * 13 + z.seed) * 0.8 + Math.random() * 0.8 : Math.random() < 0.15 ? 6 : 1.5;
       if (z.light) z.light.intensity = f;
