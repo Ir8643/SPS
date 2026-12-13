@@ -239,6 +239,7 @@ export class Game {
       if (kb.is("tactical", e.code)) this.tacticalPressed = true;
       if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
       if (this.killcam && (kb.is("jump", e.code) || kb.is("melee", e.code))) this.stopKillcam();
+      else if (this.spectating && kb.is("jump", e.code) && !e.repeat) this.spectateNext();
       if (kb.is("jump", e.code) || kb.is("crouch", e.code) || e.code.startsWith("Arrow")) e.preventDefault();
     });
     on("keyup", (e) => {
@@ -256,6 +257,7 @@ export class Game {
     on("mousedown", (e) => {
       if (!this.locked) return;
       if (e.button === 0) this.mouse.left = true;
+      if (e.button === 0 && this.spectating) this.spectateNext();
       if (e.button === 2) this.mouse.right = true;
       if (e.button === 1) { e.preventDefault(); this.ping(); }
     });
@@ -335,6 +337,7 @@ export class Game {
     if (Math.hypot(p.moveX, p.moveY) < 0.3) this.padSprint = false;
     this.showBoard = p.held(PAD.BACK) || (this.showBoard && this.keys.has("Tab"));
     if (this.killcam && (p.pressed(PAD.A) || p.pressed(PAD.R3))) this.stopKillcam();
+    else if (this.spectating && p.pressed(PAD.A)) this.spectateNext();
   }
 
   /** The visible enemy closest to the crosshair, if one is within a few degrees, and how far to turn to reach them. */
@@ -1006,7 +1009,10 @@ export class Game {
         this.camera.position.set(kp.pos.x, kp.pos.y + (kp.crouch || kp.slide ? PLAYER.crouchEyeHeight : PLAYER.eyeHeight), kp.pos.z);
         this.camera.rotation.set(kp.pitch, kp.yaw, 0);
       }
-    } else this.renderRemotes(dt);
+    } else {
+      this.renderRemotes(dt);
+      this.updateSpectate();
+    }
     this.worldFx.update(this.world, dt);
     this.updateDamageNumbers(dt);
     this.updateMarks(dt);
@@ -1019,7 +1025,7 @@ export class Game {
       if (f.life <= 0) { this.scene.remove(f.obj); this.fx.splice(i, 1); }
     }
 
-    const kcp = this.killcam ? this.sampleAt(this.killcam.killer, this.killcam.t) : null;
+    const kcp = this.killcam ? this.sampleAt(this.killcam.killer, this.killcam.t) : this.spectating ? this.sampleAt(this.spectating, this.renderTick()) : null;
     const scoped = (w.cls === "sniper" || w.cls === "dmr") && this.weapon.ads > 0.95 && this.alive;
     if (kcp) this.viewmodel.setWeapon(kcp.weapon);
     else this.viewmodel.setWeapon(w.id, this.settings.camos?.[w.id]);
@@ -1070,7 +1076,7 @@ export class Game {
     this.trackScore();
     if (this.phase === "playing" && this.lastPhase !== "playing") announcer.say("start");
     this.lastPhase = this.phase;
-    this.hud.scoreline(this.mode, me?.team ?? 0, this.teamScore, this.timeLeft, me, leader);
+    this.hud.scoreline(this.mode, me?.team ?? 0, this.teamScore, this.timeLeft, me, leader, this.mode === "elimination" ? this.aliveByTeam(me?.team ?? 0) : undefined);
     const moving = speed > 1;
     const hip = w.hipSpread * this.mods.hipSpreadMult;
     const cone = (hip + (w.adsSpread - hip) * this.weapon.ads) * (moving && this.weapon.ads < 0.5 ? 1.4 : 1);
@@ -1078,7 +1084,10 @@ export class Game {
     this.hud.crosshair(px, this.weapon.ads > 0.6 || !this.alive || this.move.sprinting);
     this.hud.scoped(scoped);
     this.hud.scoreboard(this.showBoard || this.phase === "ended", this.mode, this.latest, this.names, this.myId);
-    if (!this.alive && this.phase === "playing" && this.respawnIn > 0) this.hud.message(`Respawning in ${Math.ceil(this.respawnIn)}`, 0.2);
+    if (!this.alive && this.phase === "playing" && this.respawnIn > 0) {
+      if (this.respawnIn > 999) this.hud.message(this.spectating ? `Spectating ${esc(this.playerName(this.spectating))} &middot; click or Space for next` : "Eliminated &middot; waiting for the next round", 0.2);
+      else this.hud.message(`Respawning in ${Math.ceil(this.respawnIn)}`, 0.2);
+    }
     this.hud.debugInfo(this.showDebug
       ? `fps ${this.fps.toFixed(0)}  ping ${this.conn.rtt.toFixed(0)} ms  fake lag ${this.conn.fakeLagMs} ms\n` +
         `draws ${this.renderer.info.render.calls}  tris ${(this.renderer.info.render.triangles / 1000).toFixed(0)}k  dpr ${this.dynRes.dpr.toFixed(2)}  geo ${this.renderer.info.memory.geometries} tex ${this.renderer.info.memory.textures}\n` +
@@ -1091,6 +1100,48 @@ export class Game {
 
   /** Killcam: replay the last moments from the killer's eyes while waiting to respawn. */
   private killcam: { killer: string; t: number; end: number } | null = null;
+  /** Elimination: the teammate whose view we follow while out of the round. */
+  private spectating: string | null = null;
+
+  /** Who is standing on each team, for the Elimination pips (own team first). */
+  private aliveByTeam(myTeam: number) {
+    const us: boolean[] = [], them: boolean[] = [];
+    for (const p of this.latest ?? []) (p.team === myTeam ? us : them).push(p.alive);
+    us.sort((a, b) => Number(b) - Number(a));
+    them.sort((a, b) => Number(b) - Number(a));
+    return { us, them };
+  }
+
+  /** Living teammates we can watch while eliminated. */
+  private spectateTargets(): string[] {
+    const me = this.latest?.find((p) => p.id === this.myId);
+    if (!me) return [];
+    return (this.latest ?? []).filter((p) => p.id !== this.myId && p.alive && p.team === me.team).map((p) => p.id).sort();
+  }
+
+  /** Move to the next living teammate. */
+  spectateNext() {
+    const ids = this.spectateTargets();
+    if (!ids.length) { this.spectating = null; return; }
+    const i = this.spectating ? ids.indexOf(this.spectating) : -1;
+    this.spectating = ids[(i + 1) % ids.length]!;
+  }
+
+  /** Follow a teammate's eyes while out of an Elimination round. */
+  private updateSpectate() {
+    const out = this.mode === "elimination" && !this.alive && this.phase === "playing" && this.respawnIn > 999;
+    if (!out) { this.spectating = null; return; }
+    if (!this.spectating || !this.spectateTargets().includes(this.spectating)) { this.spectating = null; this.spectateNext(); }
+    if (!this.spectating) return;
+    const sp = this.sampleAt(this.spectating, this.renderTick());
+    const av = this.avatars.get(this.spectating);
+    if (av) av.root.visible = false;
+    if (sp) {
+      this.camera.position.set(sp.pos.x, sp.pos.y + (sp.crouch || sp.slide ? PLAYER.crouchEyeHeight : PLAYER.eyeHeight), sp.pos.z);
+      this.camera.rotation.set(sp.pitch, sp.yaw, 0);
+    }
+  }
+
 
   private startKillcam(killer: string) {
     const last = this.snaps[this.snaps.length - 1];

@@ -28,6 +28,10 @@ const COUNTDOWN = 3;
 const END_SCREEN = 12;
 /** The infected trade health for speed and a one-hit knife. */
 const INFECTED_HP = 100;
+/** Elimination: round length, break between rounds, and a respawn time that never comes inside a round. */
+const ELIM_ROUND = 100;
+const ELIM_BREAK = 4;
+const ELIM_OUT = 9999;
 /** Seconds a public lobby waits once two people are in it. */
 const AUTO_START = 30;
 /** Seconds without input before a public match removes someone. */
@@ -56,6 +60,9 @@ export class Match extends DurableObject<Env> {
   private startedAt = 0;
   private startedWall = 0;
   private teamScore: [number, number] = [0, 0];
+  /** Elimination: when the current round started, and when the break after a round ends (0 = in a round). */
+  private roundStart = 0;
+  private roundBreakUntil = 0;
   private events: GameEvent[] = [];
   private history: HistoryFrame[] = [];
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -308,6 +315,8 @@ export class Match extends DurableObject<Env> {
     this.phase = "countdown";
     this.phaseEndsAt = this.now + COUNTDOWN;
     this.teamScore = [0, 0];
+    this.roundStart = this.now + COUNTDOWN;
+    this.roundBreakUntil = 0;
     this.events = [];
     this.history = [];
     this.resetWorld();
@@ -457,7 +466,7 @@ export class Match extends DurableObject<Env> {
 
     for (const p of list) {
       if (!active) { p.inputs = []; continue; }
-      if (!p.alive && now >= p.respawnAt && this.phase === "playing") this.spawn(p);
+      if (!p.alive && now >= p.respawnAt && this.phase === "playing" && this.mode !== "elimination") this.spawn(p);
 
       let batch: PlayerInput[];
       if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.mode === "harvest" ? this.nearestCore(p) : this.objective(), this.mode === "range", this.botSkill)];
@@ -634,7 +643,7 @@ export class Match extends DurableObject<Env> {
     victim.deaths++;
     victim.streak = 0;
     victim.overdriveUntil = 0;
-    victim.respawnAt = this.now + (this.mode === "range" ? 1.2 : PLAYER.respawnTime);
+    victim.respawnAt = this.now + (this.mode === "range" ? 1.2 : this.mode === "elimination" ? ELIM_OUT : PLAYER.respawnTime);
     const trick = isTricking(by.move);
     this.events.push({ e: "kill", killer: by.id, victim: victim.id, weapon: wid, headshot: zone === "head", trick });
     // Infected: any survivor death turns them.
@@ -694,6 +703,9 @@ export class Match extends DurableObject<Env> {
       case "infected":
         by.score += by.team === 1 ? 100 : 50;
         break;
+      case "elimination":
+        by.score += 100;
+        break;
       case "teamgungame":
         this.teamScore[by.team as 0 | 1]++;
         by.score += 100;
@@ -739,6 +751,44 @@ export class Match extends DurableObject<Env> {
   }
 
   // ---------------------------------------------------------------- infected
+
+  /** Elimination: a round ends when one side is wiped or the round clock runs out; then a short break and everyone respawns. */
+  private stepElimination() {
+    const now = this.now;
+    if (this.phase !== "playing") return;
+    const list = [...this.players.values()];
+    if (this.roundBreakUntil) {
+      if (now < this.roundBreakUntil) return;
+      this.roundBreakUntil = 0;
+      this.roundStart = now;
+      this.resetWorld();
+      for (const p of list) { this.equip(p); this.spawn(p); }
+      this.events.push({ e: "msg", text: `Round ${this.teamScore[0] + this.teamScore[1] + 1}` });
+      return;
+    }
+    const alive: [number, number] = [0, 0];
+    const present: [number, number] = [0, 0];
+    for (const p of list) { present[p.team as 0 | 1]++; if (p.alive) alive[p.team as 0 | 1]++; }
+    if (!present[0] || !present[1]) return;
+    let winner: number | null = -1;
+    if (!alive[0] && !alive[1]) winner = null;
+    else if (!alive[0]) winner = 1;
+    else if (!alive[1]) winner = 0;
+    else if (now - this.roundStart >= ELIM_ROUND) {
+      // Out of time: more players standing wins, then more health left.
+      const hp = [0, 1].map((t) => list.filter((p) => p.alive && p.team === t).reduce((s, p) => s + p.hp, 0));
+      winner = alive[0] !== alive[1] ? (alive[0] > alive[1] ? 0 : 1) : hp[0] !== hp[1] ? (hp[0]! > hp[1]! ? 0 : 1) : null;
+    }
+    if (winner === -1) return;
+    if (winner !== null) {
+      this.teamScore[winner as 0 | 1]++;
+      for (const p of list) if (p.team === winner) p.score += 50;
+    }
+    this.events.push({ e: "msg", text: winner === null ? "Round drawn" : `${winner === 0 ? "Blue" : "Red"} wins the round` });
+    // A dead player waits out the break with everyone else.
+    for (const p of list) if (!p.alive) p.respawnAt = now + ELIM_OUT;
+    this.roundBreakUntil = now + ELIM_BREAK;
+  }
 
   /** Keep the head count in teamScore (survivors, infected), refill the infected if they all left, and pay survivors for staying alive. */
   private stepInfected(frozen: boolean) {
@@ -864,6 +914,7 @@ export class Match extends DurableObject<Env> {
     if (this.zonePoints.length && !frozen) this.stepZone();
     if (this.mode === "harvest" && !frozen) this.stepCores();
     if (this.mode === "infected") this.stepInfected(frozen);
+    if (this.mode === "elimination" && !frozen) this.stepElimination();
     if (this.mortars.length) {
       const due = this.mortars.filter((m) => m.time <= now);
       this.mortars = this.mortars.filter((m) => m.time > now);
