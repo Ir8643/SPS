@@ -732,6 +732,12 @@ export class Game {
         if (e.moved) { this.hud.message("Hotzone moved", 2); announcer.say("zoneMoved"); this.sfx.streak(true); }
         else if (e.team !== undefined) announcer.say(e.team === this.teamOf(this.myId) ? "zoneOurs" : "zoneLost");
         break;
+      case "flag": {
+        const ours = e.team === this.teamOf(this.myId);
+        if (e.team === -1) { this.hud.message(`${e.label} neutralized`, 1.5); announcer.say("flagNeutral"); }
+        else { this.hud.message(`${ours ? "We captured" : "Enemy captured"} ${e.label}`, 2); announcer.say(ours ? "flagOurs" : "flagLost"); this.sfx.streak(ours); }
+        break;
+      }
       case "msg":
         this.hud.killfeed(`<span class="weap">${esc(e.text)}</span>`);
         break;
@@ -1245,12 +1251,23 @@ export class Game {
     const myTeam = this.teamOf(this.myId);
     const pulse = (this.world?.pulses ?? []).some((p) => (MODES[this.mode].teams ? p.team === myTeam : p.owner === this.myId));
     const zone = this.world?.zone ?? null;
-    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone, this.world?.cores ?? [], this.radarMarks(), this.world?.sentries ?? []);
+    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone, this.world?.cores ?? [], this.radarMarks(), this.world?.sentries ?? [], this.world?.flags ?? []);
     if (zone) {
       const inZone = Math.hypot(this.move.pos.x - zone.x, this.move.pos.z - zone.z) < zone.r;
       const state = zone.owner === 2 ? "Contested" : zone.owner === -1 ? "Neutral" : zone.owner === myTeam ? "Held by your team" : "Enemy holds it";
       const m = Math.floor(zone.next / 60), sec = Math.floor(zone.next % 60);
       this.hud.zone(`<b>HOTZONE</b> ${state}${inZone ? " &middot; <span style=\"color:#facc15\">YOU'RE IN</span>" : ""} &middot; moves in ${m}:${String(sec).padStart(2, "0")}`, zone.owner === -1 ? "" : zone.owner === 2 ? "contested" : zone.owner === myTeam ? "ally" : "enemy");
+    } else if (this.world?.flags) {
+      // One chip per point; the one I'm standing on is outlined.
+      const chips = this.world.flags.map((f) => {
+        const on = Math.hypot(this.move.pos.x - f.x, this.move.pos.z - f.z) < f.r;
+        const cls = f.contested ? "contested" : f.owner === -1 ? "" : f.owner === myTeam ? "ally" : "enemy";
+        const pct = Math.round(Math.abs(f.prog) * 100);
+        const pushing = f.prog === 0 ? "" : (f.prog > 0 ? 0 : 1) === myTeam ? "ally" : "enemy";
+        return `<span class="flag ${cls}${on ? " on" : ""}">${f.label}${pct > 0 && pct < 100 ? `<i class="${pushing}" style="width:${pct}%"></i>` : ""}</span>`;
+      }).join("");
+      const mine = this.world.flags.filter((f) => f.owner === myTeam).length, theirs = this.world.flags.filter((f) => f.owner !== -1 && f.owner !== myTeam).length;
+      this.hud.zone(`<b>STRONGHOLDS</b> ${chips} &middot; +${mine}/s vs +${theirs}/s`, "");
     } else if (!this.course) this.hud.zone("", "");
     const next = this.mode === "oneshot" || this.mode === "parkour" ? null : nextStreak(this.streak);
     this.hud.streak(next ? `${next.name} ${this.streak}/${next.kills}` : "");

@@ -25,7 +25,7 @@ export interface ZoneState {
 }
 
 /** True when a circle of radius r at (x, z) is open ground: no low box in it and no hazard. */
-function clear(map: GameMap, x: number, z: number, r: number): boolean {
+export function clear(map: GameMap, x: number, z: number, r: number): boolean {
   if (Math.abs(x) > map.half - r - 1 || Math.abs(z) > map.half - r - 1) return false;
   for (const b of map.boxes) {
     if (b.min.y > 2) continue;

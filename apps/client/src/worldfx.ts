@@ -253,6 +253,61 @@ export class WorldFx {
     if (wall) wall.rotation.y += dt * 0.3;
   }
 
+  private flagMeshes: Array<{ group: THREE.Group; wall: THREE.MeshBasicMaterial; ring: THREE.MeshBasicMaterial; fill: THREE.Mesh; fillMat: THREE.MeshBasicMaterial; letter: THREE.SpriteMaterial }> = [];
+
+  /** Strongholds: a column per point with a floating letter and a capture-progress disc. */
+  private updateFlags(list: NonNullable<WorldState["flags"]> | undefined) {
+    if (!list) { for (const m of this.flagMeshes) m.group.visible = false; return; }
+    const mine = this.myTeamOf();
+    const teamHex = (t: number) => (t === mine ? PAL.allyHex : PAL.enemyHex);
+    list.forEach((f, i) => {
+      let m = this.flagMeshes[i];
+      if (!m) {
+        const group = new THREE.Group();
+        const wall = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+        const ring = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(f.r, f.r, 2.4, 40, 1, true), wall);
+        cyl.position.y = 1.2;
+        const edge = new THREE.Mesh(new THREE.RingGeometry(f.r - 0.16, f.r, 48), ring);
+        edge.rotation.x = -Math.PI / 2;
+        edge.position.y = 0.05;
+        const fillMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+        const fill = new THREE.Mesh(new THREE.CircleGeometry(f.r - 0.16, 40), fillMat);
+        fill.rotation.x = -Math.PI / 2;
+        fill.position.y = 0.04;
+        const c = document.createElement("canvas");
+        c.width = c.height = 64;
+        const g = c.getContext("2d")!;
+        g.fillStyle = "#fff";
+        g.font = "bold 52px system-ui, sans-serif";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(f.label, 32, 35);
+        const letter = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false });
+        const sprite = new THREE.Sprite(letter);
+        sprite.position.y = 3.4;
+        sprite.scale.setScalar(1.3);
+        sprite.renderOrder = 5;
+        group.add(cyl, edge, fill, sprite);
+        group.position.set(f.x, 0, f.z);
+        this.root.add(group);
+        m = { group, wall, ring, fill, fillMat, letter };
+        this.flagMeshes[i] = m;
+      }
+      m.group.visible = true;
+      const color = f.contested ? 0xfacc15 : f.owner === -1 ? 0xffffff : teamHex(f.owner);
+      m.wall.color.setHex(color);
+      m.ring.color.setHex(color);
+      m.letter.color.setHex(color);
+      m.wall.opacity = 0.12 + Math.sin(this.t * 3 + i) * 0.04;
+      // The inner disc grows with capture progress, in the colour of the team pushing it.
+      const amt = Math.abs(f.prog);
+      m.fill.visible = amt > 0.01 && amt < 0.999;
+      m.fill.scale.setScalar(Math.max(0.01, amt));
+      m.fillMat.color.setHex(teamHex(f.prog > 0 ? 0 : 1));
+    });
+  }
+
   private cores = new Map<number, THREE.Group>();
   private coreGeo = new THREE.OctahedronGeometry(0.28, 0);
   private ringGeo = new THREE.TorusGeometry(0.5, 0.04, 6, 24);
@@ -306,6 +361,7 @@ export class WorldFx {
     }
     if (!world) return;
     this.updateZone(world.zone, dt);
+    this.updateFlags(world.flags);
     for (const m of this.gear.values()) m.seen = false;
     for (const g of world.gear) {
       let m = this.gear.get(g.id);

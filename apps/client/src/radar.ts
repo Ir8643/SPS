@@ -62,7 +62,7 @@ export class Radar {
     }
   }
 
-  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false, zone: { x: number; z: number; r: number; owner: number } | null = null, cores: Array<{ p: [number, number, number]; team: number }> = [], marks: Array<{ x: number; z: number; enemy: boolean }> = [], sentries: Array<{ p: [number, number, number]; team: number; owner: string }> = []) {
+  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false, zone: { x: number; z: number; r: number; owner: number } | null = null, cores: Array<{ p: [number, number, number]; team: number }> = [], marks: Array<{ x: number; z: number; enemy: boolean }> = [], sentries: Array<{ p: [number, number, number]; team: number; owner: string }> = [], flags: Array<{ x: number; z: number; r: number; owner: number; contested: boolean }> = []) {
     const c = this.ctx, S = SIZE * devicePixelRatio, k = this.scale;
     c.clearRect(0, 0, S, S);
     c.save();
@@ -87,6 +87,18 @@ export class Radar {
       c.lineWidth = 2 * devicePixelRatio;
       c.beginPath();
       c.arc((zone.x + this.map.half) * k + 2, (zone.z + this.map.half) * k + 2, zone.r * k, 0, Math.PI * 2);
+      c.stroke();
+      c.globalAlpha = 0.18;
+      c.fillStyle = c.strokeStyle;
+      c.fill();
+      c.globalAlpha = 1;
+    }
+    // Strongholds points: rings in the holder's colour.
+    for (const f of flags) {
+      c.strokeStyle = f.contested ? "#facc15" : f.owner === -1 ? "#e5e7eb" : f.owner === myTeam ? "#60a5fa" : PAL.enemy;
+      c.lineWidth = 2 * devicePixelRatio;
+      c.beginPath();
+      c.arc((f.x + this.map.half) * k + 2, (f.z + this.map.half) * k + 2, f.r * k, 0, Math.PI * 2);
       c.stroke();
       c.globalAlpha = 0.18;
       c.fillStyle = c.strokeStyle;

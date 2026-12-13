@@ -8,6 +8,7 @@ import { GEAR, type GearId, type LethalId, type TacticalId } from "./gear.ts";
 import { ZONE_NAMES } from "./hazards.ts";
 import { STREAKS, type StreakId } from "./streaks.ts";
 import type { ZoneState } from "./hotzone.ts";
+import type { FlagState } from "./strongholds.ts";
 
 /** What a kill or hit came from. */
 export type KillSource = WeaponId | GearId | "barrel" | "fire" | "shock" | "mortar" | "sentry";
@@ -100,6 +101,8 @@ export type GameEvent =
   | { e: "streak"; by: string; kind: StreakId }
   | { e: "mortar"; at: Vec3; in: number }
   | { e: "zone"; moved: boolean; team?: number }
+  /** Strongholds: a point was captured by team, or knocked back to neutral (team -1). */
+  | { e: "flag"; label: string; team: number }
   | { e: "kill"; killer: string; victim: string; weapon: KillSource; headshot: boolean; trick: boolean }
   | { e: "boom"; at: Vec3; size?: number }
   | { e: "throw"; by: string; gear: GearId }
@@ -145,6 +148,8 @@ export interface WorldState {
   cores?: Array<{ id: number; p: [number, number, number]; team: number }>;
   /** The Hotzone capture circle, in that mode only. */
   zone?: ZoneState;
+  /** Strongholds points, in that mode only. */
+  flags?: FlagState[];
   /** Sentry turrets: where, which way they face, and seconds left. */
   sentries?: Array<{ id: number; p: [number, number, number]; yaw: number; team: number; owner: string; left: number }>;
 }
