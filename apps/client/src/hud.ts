@@ -57,7 +57,9 @@ export class Hud {
   scoreline(mode: ModeId, myTeam: number, teamScore: [number, number], timeLeft: number, me: NetPlayer | undefined, leader: NetPlayer | undefined) {
     const info = MODES[mode];
     const m = Math.floor(timeLeft / 60), s = Math.floor(timeLeft % 60).toString().padStart(2, "0");
-    if (info.teams) {
+    if (mode === "infected") {
+      this.score.innerHTML = `<div class="mode">${esc(info.name)} &middot; ${m}:${s}</div><div class="teams infected"><span class="${myTeam === 0 ? "us" : "them"}">${teamScore[0]}</span><span class="vs">ALIVE &middot; INFECTED</span><span class="${myTeam === 1 ? "us" : "them"}">${teamScore[1]}</span></div>`;
+    } else if (info.teams) {
       const ours = teamScore[myTeam as 0 | 1], theirs = teamScore[(1 - myTeam) as 0 | 1];
       this.score.innerHTML = `<div class="mode">${esc(info.name)} &middot; ${m}:${s}</div><div class="teams"><span class="us">${ours}</span><span class="vs">${info.scoreLimit}</span><span class="them">${theirs}</span></div>`;
     } else {
