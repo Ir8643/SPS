@@ -167,22 +167,16 @@
     <div id="controls" class="screen" hidden>
       <div class="panel narrow">
         <h2>Controls</h2>
+        <p class="muted">Click a key to change it. Arrow keys, right Shift, left Ctrl and F (melee) always work too.</p>
+        <table class="keys" id="keybinds"></table>
         <table class="keys">
-          <tr><td>Move</td><td>W A S D</td></tr>
-          <tr><td>Sprint / tactical sprint</td><td>Shift / double-tap Shift</td></tr>
-          <tr><td>Jump, mantle, wall-bounce</td><td>Space (into a ledge or wall)</td></tr>
-          <tr><td>Crouch / slide</td><td>C while sprinting</td></tr>
           <tr><td>Fire / aim</td><td>Left / right mouse</td></tr>
-          <tr><td>Reload</td><td>R</td></tr>
-          <tr><td>Inspect weapon</td><td>I</td></tr>
-          <tr><td>Melee</td><td>V or F</td></tr>
-          <tr><td>Swap weapon</td><td>1, 2, mouse wheel</td></tr>
-          <tr><td>Lethal / tactical</td><td>G / Q</td></tr>
+          <tr><td>Swap weapon</td><td>Mouse wheel</td></tr>
           <tr><td>Scoreboard</td><td>Tab</td></tr>
           <tr><td>Net debug overlay</td><td>F3</td></tr>
           <tr><td>Pause</td><td>Esc</td></tr>
         </table>
-        <button id="controls-done" class="primary">Got it</button>
+        <div class="row end"><button id="keys-reset" class="ghost">Reset to defaults</button><button id="controls-done" class="primary">Done</button></div>
       </div>
     </div>
 

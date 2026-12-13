@@ -274,3 +274,6 @@ button.vote .muted { font-size: 11px; }
 body.touch #open-controls { display: none; }
 
 .award { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background: #facc1522; color: #facc15; border: 1px solid #facc1555; vertical-align: middle; }
+
+.keybtn { min-width: 110px; padding: 4px 10px; font-size: 13px; }
+.keybtn.wait { border-color: var(--accent); color: var(--accent); }

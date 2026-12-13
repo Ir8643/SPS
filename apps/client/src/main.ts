@@ -7,6 +7,7 @@ import {
 } from "@sps/shared";
 import { Sfx } from "./audio.ts";
 import { Music } from "./music.ts";
+import { ACTIONS, RESERVED, keyName, type Action } from "./keybinds.ts";
 import { setColorblind } from "./palette.ts";
 import { accessToken, ensureProfile, initAuth, leaderboard, refreshSession, sendMagicLink, signOut, type Account } from "./auth.ts";
 import { Game } from "./game.ts";
@@ -113,8 +114,35 @@ $("join").onclick = () => {
   void joinMatch(code, false);
 };
 $("open-settings").onclick = () => openSettings("menu");
-$("open-controls").onclick = () => show("controls");
-$("controls-done").onclick = () => show("menu");
+$("open-controls").onclick = () => { renderKeybinds(); show("controls"); };
+$("controls-done").onclick = () => { capturing = null; show(game ? "pause" : "menu"); };
+$("keys-reset").onclick = () => { settings.keys = {}; saveSettings(settings); game?.applySettings(settings); renderKeybinds(); };
+
+let capturing: Action | null = null;
+function renderKeybinds() {
+  const keys = settings.keys ?? {};
+  $("keybinds").innerHTML = ACTIONS.map((a) => {
+    const code = keys[a.id] ?? a.key;
+    return `<tr><td>${esc(a.label)}</td><td><button class="keybtn${capturing === a.id ? " wait" : ""}" data-a="${a.id}">${capturing === a.id ? "Press a key" : esc(keyName(code))}</button></td></tr>`;
+  }).join("");
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#keybinds .keybtn")) b.onclick = () => { capturing = b.dataset.a as Action; renderKeybinds(); };
+}
+addEventListener("keydown", (e) => {
+  if (!capturing) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.code !== "Escape" && !RESERVED.has(e.code)) {
+    const next = { ...(settings.keys ?? {}) };
+    // One action per key: whoever had this key loses it back to its default.
+    for (const a of ACTIONS) if ((next[a.id] ?? a.key) === e.code && a.id !== capturing) next[a.id] = a.key === e.code ? "" : a.key;
+    next[capturing] = e.code;
+    settings.keys = next;
+    saveSettings(settings);
+    game?.applySettings(settings);
+  }
+  capturing = null;
+  renderKeybinds();
+}, true);
 
 async function joinMatch(code: string, quick: boolean) {
   $("menu-error").textContent = "";
