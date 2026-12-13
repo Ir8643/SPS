@@ -1,3 +1,4 @@
+import { noAttachments, withAttachment, type Attachments } from "./attachments.ts";
 import type { PlayerInput } from "./movement.ts";
 import { MELEE, weapon, type WeaponId } from "./weapons.ts";
 import { NO_PERKS, type PerkMods } from "./perks.ts";
@@ -25,22 +26,24 @@ export interface WeaponState {
   queued: number;
   triggerHeld: boolean;
   meleeHeld: boolean;
+  /** Attachment on each slot's gun. */
+  att?: Attachments;
 }
 
-export function newWeaponState(loadout: [WeaponId, WeaponId]): WeaponState {
-  const a = weapon(loadout[0]), b = weapon(loadout[1]);
+export function newWeaponState(loadout: [WeaponId, WeaponId], att: Attachments = noAttachments()): WeaponState {
+  const a = withAttachment(weapon(loadout[0]), att[0]), b = withAttachment(weapon(loadout[1]), att[1]);
   return {
     loadout: [...loadout], slot: 0, ammo: [a.mag, b.mag], reserve: [a.reserve, b.reserve],
     cooldown: 0, reload: 0, swap: 0.2, burstLeft: 0, ads: 0, shotIndex: 0, sinceShot: 99, meleeCd: 0, queued: 0,
-    triggerHeld: false, meleeHeld: false,
+    triggerHeld: false, meleeHeld: false, att: [...att],
   };
 }
 
 export const cloneWeapon = (w: WeaponState): WeaponState => ({
-  ...w, loadout: [...w.loadout], ammo: [...w.ammo], reserve: [...w.reserve],
+  ...w, loadout: [...w.loadout], ammo: [...w.ammo], reserve: [...w.reserve], att: w.att ? [...w.att] : undefined,
 });
 
-export const activeWeapon = (w: WeaponState) => weapon(w.loadout[w.slot] ?? w.loadout[0]);
+export const activeWeapon = (w: WeaponState) => withAttachment(weapon(w.loadout[w.slot] ?? w.loadout[0]), w.att?.[w.slot]);
 
 export interface WeaponStepResult {
   /** Number of shots fired this tick (0 or 1, more only at extreme fire rates). */

@@ -117,7 +117,7 @@ export interface MatchResult {
 export type ClientMessage =
   | { t: "hello"; name: string; token?: string; card?: string }
   | { t: "inputs"; inputs: PlayerInput[] }
-  | { t: "loadout"; primary: WeaponId; secondary: WeaponId; lethal?: LethalId; tactical?: TacticalId; perks?: string[] }
+  | { t: "loadout"; primary: WeaponId; secondary: WeaponId; lethal?: LethalId; tactical?: TacticalId; perks?: string[]; att?: [string | null, string | null] }
   | { t: "team"; team: number }
   | { t: "ready"; ready: boolean }
   | { t: "config"; mode?: ModeId; map?: MapId }

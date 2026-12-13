@@ -28,6 +28,7 @@ addEventListener("keydown", unlockAudio);
 for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 const standalone = (navigator as Navigator & { standalone?: boolean }).standalone || matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
 if (IS_IOS && !standalone) queueMicrotask(() => { document.getElementById("ios-tip")!.hidden = false; });
+import { ATTACHMENTS, ATTACHMENT_IDS, type AttachmentId } from "@sps/shared";
 import { isUnlocked, newlyUnlocked, nextUnlock, unlockLevel } from "./unlocks.ts";
 import { dailyView, recordDaily, resetsIn } from "./challenges.ts";
 import { CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
@@ -319,6 +320,7 @@ function renderLoadout() {
     return `<div class="card gear ${sel ? "sel" : ""}" data-gear="${id}"><b>${esc(g.name)}</b><span class="muted">${g.slot === "lethal" ? "Lethal (G)" : "Tactical (Q)"}</span><div style="margin-top:4px">${esc(g.blurb)}</div></div>`;
   }).join("");
   renderCamos();
+  renderAttachments();
   for (const el of document.querySelectorAll<HTMLElement>("#gearcards .card")) {
     el.onclick = () => {
       const id = el.dataset.gear as GearId;
@@ -339,7 +341,7 @@ function loadoutChanged() {
   const shown = (armoryTab === "secondary" ? settings.secondary : settings.primary) as WeaponId;
   preview?.show(shown, settings.camos[shown] ?? "factory");
   const gs = document.getElementById("gun-stats");
-  if (gs) gs.innerHTML = gunStats(shown);
+  if (gs) gs.innerHTML = gunStats(shown, attOf(shown));
 }
 
 function classLine(c: ClassSlot) {
@@ -430,10 +432,42 @@ function renderPerks() {
 }
 renderPerks();
 
+/** The attachment chosen for a gun, if it is still unlocked. */
+function attOf(wid: string): AttachmentId | null {
+  const a = settings.attachments?.[wid];
+  return a && ATTACHMENTS[a] && (career.byWeapon[wid] ?? 0) >= ATTACHMENTS[a].kills ? a : null;
+}
+
+function renderAttachments() {
+  const row = (wid: string) => {
+    const kills = career.byWeapon[wid] ?? 0;
+    const chosen = attOf(wid);
+    const opts = [`<div class="card att ${chosen ? "" : "sel"}" data-w="${wid}" data-a=""><b>None</b><span class="muted">Stock</span></div>`].concat(ATTACHMENT_IDS.map((id) => {
+      const d = ATTACHMENTS[id];
+      const open = kills >= d.kills;
+      return `<div class="card att ${chosen === id ? "sel" : ""} ${open ? "" : "locked"}" data-w="${wid}" data-a="${id}" ${open ? "" : 'data-locked="1"'}><b>${esc(d.name)}</b><span class="muted">${open ? esc(d.blurb) : `&#128274; ${d.kills} kills with this gun (${kills})`}</span></div>`;
+    }));
+    return `<h3>${esc(WEAPONS[wid as WeaponId].name)} <span class="muted">${kills} kills</span></h3><div class="cards attcards">${opts.join("")}</div>`;
+  };
+  $("attachments").innerHTML = row(settings.primary) + row(settings.secondary);
+  for (const el of document.querySelectorAll<HTMLElement>("#attachments .card.att")) el.onclick = () => {
+    if (el.dataset.locked) return;
+    const next = { ...settings.attachments };
+    if (el.dataset.a) next[el.dataset.w!] = el.dataset.a as AttachmentId; else delete next[el.dataset.w!];
+    settings.attachments = next;
+    saveSettings(settings);
+    sfx.click();
+    renderAttachments();
+    sendLoadout();
+    loadoutChanged();
+  };
+}
+
 function sendLoadout() {
   conn?.send({
     t: "loadout", primary: settings.primary as WeaponId, secondary: settings.secondary as WeaponId,
     lethal: settings.lethal as LethalId, tactical: settings.tactical as TacticalId, perks: validPerks(settings.perks),
+    att: [attOf(settings.primary), attOf(settings.secondary)],
   });
 }
 renderLoadout();

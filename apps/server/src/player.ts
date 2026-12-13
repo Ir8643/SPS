@@ -1,3 +1,4 @@
+import type { Attachments } from "@sps/shared";
 import {
   PLAYER, emptyInput, newMoveState, newWeaponState,
   DEFAULT_PERKS, perkMods, type LethalId, type PerkId, type PerkMods, type MoveState, type PlayerInput, type TacticalId, type WeaponId, type WeaponState,
@@ -8,6 +9,8 @@ export interface Player {
   id: string;
   /** Stands for the id in binary snapshots. */
   slot: number;
+  /** Attachments on primary and secondary. */
+  att: Attachments;
   name: string;
   /** Kills since the last death, for scorestreaks. */
   streak: number;
@@ -51,7 +54,7 @@ const BOT_CARDS = ["rookie"];
 export function newPlayer(id: string, name: string, team: number, ws: WebSocket | null, bot: BotBrain | null, now: number): Player {
   const loadout: [WeaponId, WeaponId] = ["vanta", "hammer"];
   return {
-    id, slot: 0, name, streak: 0, card: bot ? BOT_CARDS[id.length % BOT_CARDS.length]! : "dawn", team, ready: !!bot, bot, ws, userId: null,
+    id, slot: 0, att: [null, null], name, streak: 0, card: bot ? BOT_CARDS[id.length % BOT_CARDS.length]! : "dawn", team, ready: !!bot, bot, ws, userId: null,
     move: newMoveState({ x: 0, y: 0, z: 0 }), weapon: newWeaponState(loadout), loadout,
     perks: [...DEFAULT_PERKS], mods: perkMods(DEFAULT_PERKS), lethal: "shard", tactical: "fog", lethalN: 0, tacticalN: 0, stunUntil: 0, lastShotAt: -99, prevLethal: false, prevTactical: false,
     inputs: [], lastInput: emptyInput(0), ack: 0,

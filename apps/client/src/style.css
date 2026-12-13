@@ -260,3 +260,7 @@ button.vote .muted { font-size: 11px; }
 
 .card.locked { opacity: 0.5; cursor: not-allowed; filter: grayscale(0.6); }
 .card.locked .lock { margin-top: 6px; font-size: 12px; color: var(--muted); }
+
+#attachments h3 { margin: 4px 0 8px; font-size: 14px; } #attachments h3 .muted { font-weight: 400; font-size: 12px; }
+.attcards { margin-bottom: 14px; }
+.card.att .muted { display: block; margin-top: 4px; }

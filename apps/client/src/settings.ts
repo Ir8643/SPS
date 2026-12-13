@@ -1,3 +1,4 @@
+import type { AttachmentId } from "@sps/shared";
 import { DEFAULT_CLASSES, type ClassSlot } from "./armory.ts";
 export interface Settings {
   name: string;
@@ -18,12 +19,14 @@ export interface Settings {
   classes: ClassSlot[];
   activeClass: number;
   colorblind: boolean;
+  /** Chosen attachment per weapon id. */
+  attachments: Record<string, AttachmentId>;
   damageNumbers: boolean;
   crosshair: { color: string; size: number; thick: number; dot: boolean; dynamic: boolean };
 }
 
 const KEY = "sps.settings";
-const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, music: 0.45, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"], announcer: true, camos: {}, killcam: true, quality: "auto", classes: DEFAULT_CLASSES.map((c) => ({ ...c, perks: [...c.perks] })), activeClass: 0, colorblind: false, damageNumbers: true, crosshair: { color: "#ffffff", size: 8, thick: 2, dot: false, dynamic: true } };
+const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, music: 0.45, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"], announcer: true, camos: {}, killcam: true, quality: "auto", classes: DEFAULT_CLASSES.map((c) => ({ ...c, perks: [...c.perks] })), activeClass: 0, colorblind: false, attachments: {}, damageNumbers: true, crosshair: { color: "#ffffff", size: 8, thick: 2, dot: false, dynamic: true } };
 
 export function loadSettings(): Settings {
   try {
