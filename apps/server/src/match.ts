@@ -185,7 +185,7 @@ export class Match extends DurableObject<Env> {
 
   /** Offer three maps for the next match: two new ones plus a replay of this one. */
   private openVote() {
-    const others = MAP_IDS.filter((m) => m !== this.mapId).sort(() => Math.random() - 0.5);
+    const others = MAP_IDS.filter((m) => m !== this.mapId && (this.mode !== "parkour" || MAPS[m].course)).sort(() => Math.random() - 0.5);
     this.voteOptions = [...others.slice(0, 2), this.mapId];
     this.votes.clear();
     // Bots vote too, a moment later, so the counts move.
@@ -257,6 +257,8 @@ export class Match extends DurableObject<Env> {
         if (msg.bots && BOT_SKILLS.includes(msg.bots)) this.botSkill = msg.bots;
         if (typeof msg.hardcore === "boolean") this.hardcore = msg.hardcore;
         if (msg.length && MATCH_LENGTH_IDS.includes(msg.length)) this.length = msg.length;
+        // Parkour needs a map with a course.
+        if (this.mode === "parkour" && !this.map.course) this.mapId = MAP_IDS.find((id) => MAPS[id].course) ?? this.mapId;
         if (typeof msg.listed === "boolean" && msg.listed !== this.listed) {
           this.listed = msg.listed;
           if (!this.listed) this.unlist();
@@ -290,6 +292,21 @@ export class Match extends DurableObject<Env> {
         this.events.push({ e: "say", by: p.id, team: p.team, line });
         break;
       }
+      case "restart":
+        if (this.mode === "parkour" && this.phase === "playing") this.spawn(p);
+        break;
+      case "trial": {
+        const ms = Number(msg.ms);
+        if (this.mode !== "parkour" || this.phase !== "playing" || !Number.isFinite(ms) || ms < 5000 || ms > 3_600_000 || this.now - p.lastTrialAt < 3) return;
+        p.lastTrialAt = this.now;
+        // Score holds the best time in tenths of a second.
+        const tenths = Math.round(ms / 100);
+        const best = p.score === 0 || tenths < p.score;
+        if (best) p.score = tenths;
+        p.kills++;
+        this.events.push({ e: "msg", text: `${p.name} ran the course in ${(ms / 1000).toFixed(2)} s${best && p.kills > 1 ? " (new best)" : ""}` });
+        break;
+      }
       case "spray": {
         if (this.phase !== "playing" || !p.alive || this.now - p.lastSprayAt < SPRAY.cooldown) return;
         const eye: Vec3 = { x: p.move.pos.x, y: p.move.pos.y + eyeHeight(p.move), z: p.move.pos.z };
@@ -300,7 +317,7 @@ export class Match extends DurableObject<Env> {
         break;
       }
       case "addBot":
-        if (this.isHost(p) && this.players.size < MAX_PLAYERS) {
+        if (this.isHost(p) && this.players.size < MAX_PLAYERS && this.mode !== "parkour") {
           const id = `bot${++this.botCount}`;
           const bot = newPlayer(id, botName(this.botCount - 1), this.smallerTeam(), null, newBrain(this.botCount * 31), this.now);
           const prim = PRIMARY_IDS[(this.botCount * 5) % PRIMARY_IDS.length] ?? "vanta";
@@ -341,6 +358,8 @@ export class Match extends DurableObject<Env> {
       p.kills = 0; p.deaths = 0; p.score = 0; p.level = this.mode === "oneshot" ? ONESHOT.lives : 0; p.inputs = [];
       if (this.mode === "infected") { p.lobbyTeam = p.team; p.team = 0; }
     }
+    // Parkour is a race against the clock: no bots.
+    if (this.mode === "parkour") for (const [id, b] of this.players) if (b.bot) this.players.delete(id);
     if (this.mode === "infected") {
       const list = [...this.players.values()];
       const first = list[Math.floor(Math.random() * list.length)];
@@ -418,9 +437,11 @@ export class Match extends DurableObject<Env> {
       const score = Math.min(minD, 40) - seen * 25 - (occupied ? 100 : 0) + Math.random() * 4;
       if (score > bestScore) { bestScore = score; best = s; }
     }
+    const course = this.mode === "parkour" ? this.map.course : undefined;
+    if (course) best = { ...course[0]!, x: course[0]!.x + (Math.random() - 0.5) * 1.5 };
     p.move = newMoveState(best);
-    // Face the middle of the map.
-    const yaw = Math.atan2(best.x, best.z);
+    // Face the middle of the map, or the first ring.
+    const yaw = course ? Math.atan2(-(course[1]!.x - best.x), -(course[1]!.z - best.z)) : Math.atan2(best.x, best.z);
     p.lastInput = { ...p.lastInput, yaw, pitch: 0 };
     p.move.pos.y += 0.01;
     p.hp = maxHealthFor(this.hardcore);
@@ -434,7 +455,7 @@ export class Match extends DurableObject<Env> {
     this.equip(p);
     // The infected carry only a knife and a tactical.
     if (this.mode === "infected" && p.team === 1) { p.lethalN = 0; p.hp = INFECTED_HP; }
-    if (this.mode === "oneshot") { p.lethalN = 0; p.tacticalN = 0; }
+    if (this.mode === "oneshot" || this.mode === "parkour") { p.lethalN = 0; p.tacticalN = 0; }
     p.weapon.reserve = p.weapon.reserve.map((r) => Math.round(r * p.mods.reserveMult)) as [number, number];
     void keepLevel;
   }
@@ -446,7 +467,8 @@ export class Match extends DurableObject<Env> {
     const list = [...this.players.values()];
     let winnerTeam: number | null = null;
     let winnerId: string | null = null;
-    if (this.mode === "oneshot") winnerId = [...list].sort((a, b) => b.level - a.level || b.score - a.score || b.kills - a.kills)[0]?.id ?? null;
+    if (this.mode === "parkour") winnerId = [...list].filter((p) => p.score > 0).sort((a, b) => a.score - b.score)[0]?.id ?? null;
+    else if (this.mode === "oneshot") winnerId = [...list].sort((a, b) => b.level - a.level || b.score - a.score || b.kills - a.kills)[0]?.id ?? null;
     else if (this.mode === "infected") winnerTeam = list.some((p) => p.team === 0) ? 0 : 1;
     else if (this.teams) winnerTeam = this.teamScore[0] === this.teamScore[1] ? null : this.teamScore[0] > this.teamScore[1] ? 0 : 1;
     else winnerId = [...list].sort((a, b) => b.score - a.score || b.kills - a.kills)[0]?.id ?? null;
@@ -523,7 +545,9 @@ export class Match extends DurableObject<Env> {
       const info = this.limits();
       const elapsed = now - this.startedAt;
       const top = this.teams ? Math.max(...this.teamScore) : Math.max(0, ...list.map((p) => p.score));
-      if (this.mode === "oneshot") {
+      if (this.mode === "parkour") {
+        if (elapsed >= info.timeLimit) this.endMatch();
+      } else if (this.mode === "oneshot") {
         if (elapsed >= info.timeLimit || (list.length > 1 && list.filter((p) => p.level > 0).length <= 1)) this.endMatch();
       } else if (this.mode === "infected" ? elapsed >= info.timeLimit || !list.some((p) => p.team === 0) : top >= info.scoreLimit || elapsed >= info.timeLimit) this.endMatch();
     }
@@ -661,6 +685,7 @@ export class Match extends DurableObject<Env> {
   private damage(by: Player, victim: Player, amount: number, zone: string, wid: KillSource) {
     if (!victim.alive || this.phase !== "playing") return;
     if (victim.protectedUntil > this.now && victim !== by) return;
+    if (this.mode === "parkour") return;
     // One Shot: the revolver and the knife always kill.
     if (this.mode === "oneshot" && (wid === ONESHOT.weapon || wid === ONESHOT.knife)) amount = Math.max(amount, 9999);
     const environmental = !(wid in WEAPONS) || wid === "burnout";

@@ -166,6 +166,9 @@ export type ClientMessage =
   | { t: "mark"; at: [number, number, number]; enemy: boolean }
   | { t: "say"; line: number }
   | { t: "spray" }
+  /** Parkour: go back to the start, or report a finished run (ms). */
+  | { t: "restart" }
+  | { t: "trial"; ms: number }
   | { t: "ping"; c: number; rtt?: number };
 
 /** Server -> client */

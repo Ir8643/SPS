@@ -30,6 +30,15 @@ export interface GameMap {
   pads?: Pad[];
   /** Credit line shown in the lobby for maps built from premade kits. */
   credit?: string;
+  /** Parkour course: the start spot, then checkpoint ring centres in order; the last one is the finish. */
+  course?: Vec3[];
+}
+
+/** Checkpoint rings: how close counts as through. */
+export const RING = { r: 2.6, dy: 2.0 } as const;
+/** Is a player (feet at pos) through the ring centred at c? */
+export function inRing(pos: Vec3, c: Vec3): boolean {
+  return Math.hypot(pos.x - c.x, pos.z - c.z) < RING.r && Math.abs(pos.y + 1 - c.y) < RING.dy;
 }
 
 /** A zipline cable between two points (the cable itself, not the rider's feet). */
@@ -512,6 +521,19 @@ const highwire = propMap({
   zips: [
     { a: { x: -16, y: 10.1, z: -12 }, b: { x: 16, y: 10.1, z: 12 } },
     { a: { x: 16, y: 10.1, z: -12 }, b: { x: -16, y: 10.1, z: 12 } },
+  ],
+  // Pad up, zip across, down to the container, pad up the other side, zip back.
+  course: [
+    { x: 0, y: 0, z: -27 },
+    { x: -10, y: 3.2, z: -19 },
+    { x: -17, y: 8.2, z: -14 },
+    { x: 0, y: 9.1, z: 0 },
+    { x: 17, y: 8.2, z: 14 },
+    { x: 0, y: 3.7, z: 0 },
+    { x: 10, y: 3.2, z: -19 },
+    { x: 17, y: 8.2, z: -14 },
+    { x: -6.4, y: 9.1, z: 4.8 },
+    { x: -17, y: 8.2, z: 14 },
   ],
   spawns: [
     [{ x: -6, y: 0, z: -27 }, { x: 0, y: 0, z: -27 }, { x: 6, y: 0, z: -27 }, { x: -14, y: 0, z: -26 }, { x: 14, y: 0, z: -26 }, { x: 0, y: 0, z: -21 }],

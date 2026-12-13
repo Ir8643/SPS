@@ -36,6 +36,7 @@ export interface Player {
   lastMarkAt: number;
   lastSayAt: number;
   lastSprayAt: number;
+  lastTrialAt: number;
   /** Last time this person touched the controls. */
   activeAt?: number;
   lastLook?: number;
@@ -66,7 +67,7 @@ export function newPlayer(id: string, name: string, team: number, ws: WebSocket 
   return {
     id, slot: 0, att: [null, null], name, streak: 0, card: bot ? BOT_CARDS[id.length % BOT_CARDS.length]! : "dawn", team, ready: !!bot, bot, ws, userId: null,
     move: newMoveState({ x: 0, y: 0, z: 0 }), weapon: newWeaponState(loadout), loadout,
-    perks: [...DEFAULT_PERKS], mods: perkMods(DEFAULT_PERKS), lethal: "shard", tactical: "fog", lethalN: 0, tacticalN: 0, stunUntil: 0, lastShotAt: -99, lastMarkAt: -99, lastSayAt: -99, lastSprayAt: -99, prevLethal: false, prevTactical: false,
+    perks: [...DEFAULT_PERKS], mods: perkMods(DEFAULT_PERKS), lethal: "shard", tactical: "fog", lethalN: 0, tacticalN: 0, stunUntil: 0, lastShotAt: -99, lastMarkAt: -99, lastSayAt: -99, lastSprayAt: -99, lastTrialAt: -99, prevLethal: false, prevTactical: false,
     inputs: [], lastInput: emptyInput(0), ack: 0,
     hp: PLAYER.maxHealth, alive: false, respawnAt: 0, lastDamageAt: 0, protectedUntil: 0,
     kills: 0, deaths: 0, score: 0, level: 0, ping: 0, joinedAt: now,
