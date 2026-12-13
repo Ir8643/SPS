@@ -1,6 +1,6 @@
 import type { MapId } from "./map.ts";
 import type { Vec3 } from "./math.ts";
-import type { ModeId } from "./modes.ts";
+import type { MatchLength, ModeId } from "./modes.ts";
 import type { MoveState, PlayerInput } from "./movement.ts";
 import type { WeaponState } from "./weaponState.ts";
 import { WEAPONS, type WeaponId } from "./weapons.ts";
@@ -57,6 +57,8 @@ export interface LobbyState {
   bots?: BotSkill;
   /** Low health, no regen, minimal HUD. */
   hardcore?: boolean;
+  /** Match length; normal when missing. */
+  length?: MatchLength;
   /** Shown in the match browser. */
   listed?: boolean;
   /** Seconds until a public lobby starts by itself. */
@@ -156,7 +158,7 @@ export type ClientMessage =
   | { t: "loadout"; primary: WeaponId; secondary: WeaponId; lethal?: LethalId; tactical?: TacticalId; perks?: string[]; att?: [string | null, string | null] }
   | { t: "team"; team: number }
   | { t: "ready"; ready: boolean }
-  | { t: "config"; mode?: ModeId; map?: MapId; tod?: TimeOfDay; bots?: BotSkill; listed?: boolean; hardcore?: boolean }
+  | { t: "config"; mode?: ModeId; map?: MapId; tod?: TimeOfDay; bots?: BotSkill; listed?: boolean; hardcore?: boolean; length?: MatchLength }
   | { t: "start" }
   | { t: "vote"; map: MapId }
   | { t: "addBot" }
