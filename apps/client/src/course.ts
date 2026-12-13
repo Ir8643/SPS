@@ -14,6 +14,18 @@ function saveBest(map: MapId, ms: number) {
   } catch { /* storage full or blocked */ }
 }
 
+/** The best run's path, sampled every GHOST_DT ms, for the ghost to replay. */
+const GHOST_DT = 100;
+function loadGhost(map: MapId): Float32Array | null {
+  try {
+    const raw = localStorage.getItem(`${KEY}.ghost.${map}`);
+    return raw ? new Float32Array(JSON.parse(raw) as number[]) : null;
+  } catch { return null; }
+}
+function saveGhost(map: MapId, path: number[]) {
+  try { localStorage.setItem(`${KEY}.ghost.${map}`, JSON.stringify(path.map((v) => Math.round(v * 100) / 100))); } catch { /* storage full */ }
+}
+
 export const fmtTime = (ms: number) => {
   const s = ms / 1000, m = Math.floor(s / 60);
   return `${m}:${(s - m * 60).toFixed(2).padStart(5, "0")}`;
@@ -31,6 +43,11 @@ export class Course {
   /** Finished run time in ms, until the next restart. */
   finished: number | null = null;
   private t = 0;
+  /** This run's path, and the best run's path the ghost follows. */
+  private path: number[] = [];
+  private nextSample = 0;
+  private ghostPath: Float32Array | null;
+  private ghost: THREE.Mesh;
 
   constructor(private readonly map: MapId, private readonly points: Vec3[]) {
     const rings = points.length - 1;
@@ -46,7 +63,27 @@ export class Course {
     }
     this.mesh.frustumCulled = false;
     this.root.add(this.mesh);
+    this.ghostPath = loadGhost(map);
+    this.ghost = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 1.1, 3, 8), new THREE.MeshBasicMaterial({ color: 0x9be7ff, transparent: true, opacity: 0.5, depthWrite: false }));
+    this.ghost.visible = false;
+    this.root.add(this.ghost);
     this.paint();
+  }
+
+  /** Is there a best run to race? */
+  get hasGhost() { return !!this.ghostPath; }
+
+  /** Put the ghost where the best run was at this point of the clock. */
+  private placeGhost(ms: number) {
+    const g = this.ghostPath;
+    const running = this.startAt >= 0 && this.finished === null;
+    if (!g || !running) { this.ghost.visible = false; return; }
+    const f = ms / GHOST_DT, i = Math.floor(f), n = g.length / 3;
+    if (i >= n - 1) { this.ghost.visible = false; return; }
+    const k = f - i;
+    const at = (j: number, o: number) => g[j * 3 + o]! + (g[(j + 1) * 3 + o]! - g[j * 3 + o]!) * k;
+    this.ghost.position.set(at(i, 0), at(i, 1) + 0.9, at(i, 2));
+    this.ghost.visible = true;
   }
 
   get rings() { return this.points.length - 1; }
@@ -56,6 +93,8 @@ export class Course {
   get startYaw() { const a = this.points[0]!, b = this.points[1]!; return Math.atan2(-(b.x - a.x), -(b.z - a.z)); }
 
   reset() {
+    this.path = [];
+    this.nextSample = 0;
     this.next = 1;
     this.startAt = -1;
     this.finished = null;
@@ -71,6 +110,11 @@ export class Course {
     if (this.finished !== null) return null;
     // The clock starts when you leave the start spot.
     if (this.startAt < 0 && this.next === 1 && Math.hypot(pos.x - this.start.x, pos.z - this.start.z) > 1.2) this.startAt = now;
+    if (this.startAt >= 0) {
+      const ms = now - this.startAt;
+      while (this.nextSample <= ms) { this.path.push(pos.x, pos.y, pos.z); this.nextSample += GHOST_DT; }
+      this.placeGhost(ms);
+    }
     const ring = this.points[this.next];
     if (!ring || !inRing(pos, ring)) return null;
     if (this.startAt < 0) this.startAt = now;
@@ -78,7 +122,13 @@ export class Course {
     if (this.next > this.rings) {
       this.finished = now - this.startAt;
       const pb = this.best;
-      if (pb === null || this.finished < pb) saveBest(this.map, this.finished);
+      if (pb === null || this.finished < pb) {
+        saveBest(this.map, this.finished);
+        this.path.push(pos.x, pos.y, pos.z);
+        saveGhost(this.map, this.path);
+        this.ghostPath = new Float32Array(this.path);
+      }
+      this.ghost.visible = false;
       this.paint();
       return "finish";
     }
@@ -112,6 +162,8 @@ export class Course {
   }
 
   dispose() {
+    this.ghost.geometry.dispose();
+    (this.ghost.material as THREE.Material).dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
   }
