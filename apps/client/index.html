@@ -142,6 +142,16 @@
         <label>Music <span id="music-val"></span><input id="music" type="range" min="0" max="1" step="0.05" /></label>
         <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="low">Low (phones)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
         <p id="quality-note" class="muted" hidden>Graphics changes apply from the next match.</p>
+        <div class="xh-row">
+          <div class="xh-opts">
+            <label>Crosshair color <select id="xh-color"><option value="#ffffff">White</option><option value="#5dff8a">Green</option><option value="#4fe3ff">Cyan</option><option value="#ffe14f">Yellow</option><option value="#ff6ad5">Pink</option><option value="#ff4b4b">Red</option></select></label>
+            <label>Crosshair size <span id="xh-size-val"></span><input id="xh-size" type="range" min="3" max="16" step="1" /></label>
+            <label>Thickness <span id="xh-thick-val"></span><input id="xh-thick" type="range" min="1" max="4" step="1" /></label>
+            <label class="check"><input id="xh-dot" type="checkbox" /> Center dot</label>
+            <label class="check"><input id="xh-dynamic" type="checkbox" /> Spread follows accuracy</label>
+          </div>
+          <div class="xh-preview"><div id="xh-preview" class="crosshair"><i></i><i></i><i></i><i></i></div></div>
+        </div>
         <label class="check"><input id="announcer" type="checkbox" /> Announcer voice</label>
         <label class="check"><input id="killcam-opt" type="checkbox" /> Killcam</label>
         <label>Fake network lag (testing) <span id="lag-val"></span><input id="lag" type="range" min="0" max="300" step="10" value="0" /></label>
@@ -184,7 +194,7 @@
     <div id="rotate"><div class="phone"></div><b>Turn your phone sideways</b><span class="muted">SPS plays in landscape.</span></div>
 
     <div id="hud" style="display: none">
-      <div id="crosshair"><i></i><i></i><i></i><i></i></div>
+      <div id="crosshair" class="crosshair"><i></i><i></i><i></i><i></i></div>
       <div id="hitmarker"></div>
       <div id="damage"></div>
       <div id="scope"></div>

@@ -1,3 +1,4 @@
+import type { Settings } from "./settings.ts";
 import { cardUrl } from "./profile.ts";
 import { GEAR, MODES, PLAYER, weapon, type GearCount, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
 
@@ -64,8 +65,15 @@ export class Hud {
     }
   }
 
+  private xhDynamic = true;
+  /** Apply the player's crosshair style. */
+  styleCrosshair(x: Settings["crosshair"]) {
+    styleCrosshair(this.cross, x);
+    this.xhDynamic = x.dynamic;
+  }
+
   crosshair(spreadPx: number, hidden: boolean) {
-    this.cross.style.setProperty("--gap", `${Math.max(3, spreadPx)}px`);
+    this.cross.style.setProperty("--gap", `${this.xhDynamic ? Math.max(3, spreadPx) : 5}px`);
     this.cross.style.opacity = hidden ? "0" : "1";
   }
 
@@ -186,4 +194,11 @@ export class Hud {
     if (this.medalT > 0 && (this.medalT -= dt) <= 0) this.medalEl.classList.remove("on");
     this.flashEl.style.opacity = String(this.flashT * 0.9);
   }
+}
+
+export function styleCrosshair(el: HTMLElement, x: Settings["crosshair"]) {
+  el.style.setProperty("--xc", x.color);
+  el.style.setProperty("--xl", `${x.size}px`);
+  el.style.setProperty("--xt", `${x.thick}px`);
+  el.classList.toggle("dot", x.dot);
 }
