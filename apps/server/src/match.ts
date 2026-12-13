@@ -24,7 +24,7 @@ interface HistoryFrame {
 }
 
 const COUNTDOWN = 3;
-const END_SCREEN = 10;
+const END_SCREEN = 12;
 const HISTORY = Math.ceil(MAX_REWIND * TICK_RATE) + 4;
 /** Movement speed multiplier while stunned. */
 const STUN_SLOW = 0.55;
@@ -149,12 +149,43 @@ export class Match extends DurableObject<Env> {
     return a <= b ? 0 : 1;
   }
 
+  private voteOptions: MapId[] = [];
+  private votes = new Map<string, MapId>();
+
+  /** Offer three maps for the next match: two new ones plus a replay of this one. */
+  private openVote() {
+    const others = MAP_IDS.filter((m) => m !== this.mapId).sort(() => Math.random() - 0.5);
+    this.voteOptions = [...others.slice(0, 2), this.mapId];
+    this.votes.clear();
+    // Bots vote too, a moment later, so the counts move.
+    setTimeout(() => {
+      if (this.phase !== "ended") return;
+      for (const b of this.players.values()) if (b.bot && Math.random() < 0.7) this.votes.set(b.id, this.voteOptions[Math.floor(Math.random() * this.voteOptions.length)]!);
+      this.broadcastLobby();
+    }, 2500);
+  }
+
+  private tallyVote() {
+    if (!this.voteOptions.length) return;
+    const counts = this.voteOptions.map((m) => [...this.votes.values()].filter((v) => v === m).length);
+    const top = Math.max(...counts);
+    if (top > 0) {
+      const best = this.voteOptions.filter((_, i) => counts[i] === top);
+      this.mapId = best[Math.floor(Math.random() * best.length)]!;
+    }
+    this.voteOptions = [];
+    this.votes.clear();
+  }
+
   private lobbyState(): LobbyState {
     const players = [...this.players.values()].map((p) => ({
       id: p.id, name: p.name, team: p.team, ready: p.ready, bot: !!p.bot, host: this.isHost(p), card: p.card,
     }));
     const timer = this.phase === "countdown" || this.phase === "ended" ? Math.max(0, this.phaseEndsAt - this.now) : 0;
-    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer };
+    const vote = this.phase === "ended" && this.voteOptions.length
+      ? { options: this.voteOptions, counts: this.voteOptions.map((m) => [...this.votes.values()].filter((v) => v === m).length) }
+      : undefined;
+    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote };
   }
 
   private broadcastLobby() {
@@ -194,6 +225,11 @@ export class Match extends DurableObject<Env> {
         break;
       case "start":
         if (this.isHost(p) && this.phase === "lobby") this.startCountdown();
+        break;
+      case "vote":
+        if (this.phase !== "ended" || !this.voteOptions.includes(msg.map)) return;
+        this.votes.set(p.id, msg.map);
+        this.broadcastLobby();
         break;
       case "addBot":
         if (this.isHost(p) && this.players.size < MAX_PLAYERS) {
@@ -313,6 +349,7 @@ export class Match extends DurableObject<Env> {
   private endMatch() {
     this.phase = "ended";
     this.phaseEndsAt = this.now + END_SCREEN;
+    this.openVote();
     const list = [...this.players.values()];
     let winnerTeam: number | null = null;
     let winnerId: string | null = null;
@@ -345,6 +382,7 @@ export class Match extends DurableObject<Env> {
     }
     if (this.phase === "ended" && now >= this.phaseEndsAt) {
       this.phase = "lobby";
+      this.tallyVote();
       for (const p of this.players.values()) { p.alive = false; p.ready = !!p.bot; }
       this.broadcastLobby();
     }
