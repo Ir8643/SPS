@@ -9,6 +9,7 @@ import { ZONE_NAMES } from "./hazards.ts";
 import { STREAKS, type StreakId } from "./streaks.ts";
 import type { ZoneState } from "./hotzone.ts";
 import type { FlagState } from "./strongholds.ts";
+import type { DropState } from "./drops.ts";
 
 /** What a kill or hit came from. */
 export type KillSource = WeaponId | GearId | "barrel" | "fire" | "shock" | "mortar" | "sentry";
@@ -103,6 +104,7 @@ export type GameEvent =
   | { e: "zone"; moved: boolean; team?: number }
   /** Strongholds: a point was captured by team, or knocked back to neutral (team -1). */
   | { e: "flag"; label: string; team: number }
+  | { e: "pickup"; by: string; w: WeaponId }
   | { e: "kill"; killer: string; victim: string; weapon: KillSource; headshot: boolean; trick: boolean }
   | { e: "boom"; at: Vec3; size?: number }
   | { e: "throw"; by: string; gear: GearId }
@@ -150,6 +152,8 @@ export interface WorldState {
   zone?: ZoneState;
   /** Strongholds points, in that mode only. */
   flags?: FlagState[];
+  /** Guns lying on the floor, in loadout modes. */
+  drops?: DropState[];
   /** Sentry turrets: where, which way they face, and seconds left. */
   sentries?: Array<{ id: number; p: [number, number, number]; yaw: number; team: number; owner: string; left: number }>;
 }
@@ -175,6 +179,8 @@ export type ClientMessage =
   | { t: "mark"; at: [number, number, number]; enemy: boolean }
   | { t: "say"; line: number }
   | { t: "spray" }
+  /** Swap the gun in hand for the dropped gun at my feet. */
+  | { t: "pickup" }
   /** Parkour: go back to the start, or report a finished run (ms). */
   | { t: "restart" }
   | { t: "trial"; ms: number }

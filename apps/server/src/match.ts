@@ -1,7 +1,7 @@
 import { aimSentry, type Sentry } from "./sentry.ts";
 import { DurableObject } from "cloudflare:workers";
 import {
-  BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, STRONGHOLD, strongholdPoints, stepFlag, type FlagState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
+  BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, STRONGHOLD, strongholdPoints, stepFlag, type FlagState, DROP, dropsOn, droppable, nearestDrop, type AttachmentId, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
   GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, MUTATOR_IDS, gravityFor, type Mutator, JUGG, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
@@ -332,6 +332,9 @@ export class Match extends DurableObject<Env> {
         this.events.push({ e: "msg", text: `${p.name} ran the course in ${(ms / 1000).toFixed(2)} s${best && p.kills > 1 ? " (new best)" : ""}` });
         break;
       }
+      case "pickup":
+        this.pickup(p);
+        break;
       case "spray": {
         if (this.phase !== "playing" || !p.alive || this.now - p.lastSprayAt < SPRAY.cooldown) return;
         const eye: Vec3 = { x: p.move.pos.x, y: p.move.pos.y + eyeHeight(p.move), z: p.move.pos.z };
@@ -417,12 +420,50 @@ export class Match extends DurableObject<Env> {
   private zoneAcc = 0;
   private zoneOwnerNow = -1;
 
+  private drops: Array<{ id: number; w: WeaponId; att: AttachmentId | null; ammo: number; reserve: number; p: [number, number, number]; until: number }> = [];
+  private dropSeq = 0;
+
+  /** Leave a gun on the floor where p stands. */
+  private dropGun(p: Player, slot: number) {
+    const ws = p.weapon, w = ws.loadout[slot];
+    if (!w || !droppable(w) || !dropsOn(this.mode, this.mutator)) return;
+    if (ws.ammo[slot]! + ws.reserve[slot]! <= 0) return;
+    const r = (n: number) => Math.round(n * 100) / 100;
+    this.drops.push({ id: ++this.dropSeq, w, att: ws.att?.[slot] ?? null, ammo: ws.ammo[slot]!, reserve: ws.reserve[slot]!, p: [r(p.move.pos.x), r(p.move.pos.y), r(p.move.pos.z)], until: this.now + DROP.life });
+    while (this.drops.length > DROP.max) this.drops.shift();
+  }
+
+  /** Swap the gun in hand for the nearest one on the floor; the same gun just tops up ammo. */
+  private pickup(p: Player) {
+    if (this.phase !== "playing" || !p.alive) return;
+    const d = nearestDrop(this.drops, p.move.pos);
+    if (!d) return;
+    const ws = p.weapon, slot = ws.slot;
+    if (!droppable(ws.loadout[slot]!)) return;
+    this.drops = this.drops.filter((x) => x !== d);
+    if (ws.loadout[slot] === d.w) {
+      ws.reserve[slot] = ws.reserve[slot]! + d.ammo + d.reserve;
+    } else {
+      this.dropGun(p, slot);
+      ws.loadout[slot] = d.w;
+      ws.ammo[slot] = d.ammo;
+      ws.reserve[slot] = d.reserve;
+      if (ws.att) ws.att[slot] = d.att;
+      ws.reload = 0;
+      ws.swap = 0.35;
+      ws.shotIndex = 0;
+      ws.burstLeft = 0;
+    }
+    this.events.push({ e: "pickup", by: p.id, w: d.w });
+  }
+
   private flags: FlagState[] = [];
   private flagAcc = 0;
 
   private resetWorld() {
     this.flags = this.mode === "strongholds" ? strongholdPoints(this.map).map((p) => ({ ...p, r: STRONGHOLD.radius, owner: -1, prog: 0, contested: false })) : [];
     this.flagAcc = 0;
+    this.drops = [];
     this.zonePoints = this.mode === "hotzone" ? hotzonePoints(this.map) : [];
     this.zoneIdx = 0;
     this.zoneMovesAt = 0;
@@ -755,6 +796,7 @@ export class Match extends DurableObject<Env> {
     if (!zoneTick || kill || this.tick % 15 === 0) this.events.push({ e: "hit", by: by.id, target: victim.id, zone, dmg: Math.round(dmg), kill });
     if (!kill) return;
     victim.hp = 0;
+    this.dropGun(victim, victim.weapon.slot);
     victim.alive = false;
     victim.deaths++;
     victim.streak = 0;
@@ -1135,6 +1177,7 @@ export class Match extends DurableObject<Env> {
     this.pulses = this.pulses.filter((p) => p.until > now);
     if (this.zonePoints.length && !frozen) this.stepZone();
     if (this.flags.length && !frozen) this.stepFlags();
+    if (this.drops.length) this.drops = this.drops.filter((d) => d.until > now);
     if (this.mode === "harvest" && !frozen) this.stepCores();
     if (this.mode === "infected") this.stepInfected(frozen);
     if (this.sentries.length && !frozen) this.stepSentries();
@@ -1219,6 +1262,7 @@ export class Match extends DurableObject<Env> {
       smoke: this.smokes.map((c) => ({ p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], r: c.radius, left: r(c.until - this.now) })),
       down: this.barrels.flatMap((b, i) => (this.barrelDownUntil[i]! > 0 ? [b.prop] : [])),
       zone: this.zonePoints.length ? this.zone() : undefined,
+      drops: this.drops.length ? this.drops.map((d) => ({ id: d.id, w: d.w, p: d.p })) : undefined,
       flags: this.flags.length ? this.flags.map((f) => ({ ...f, prog: r(f.prog) })) : undefined,
       cores: this.mode === "harvest" ? this.cores.map((c) => ({ id: c.id, p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], team: c.team })) : undefined,
       pulses: this.pulses.map((p) => ({ team: p.team, owner: p.owner, left: r(p.until - this.now) })),

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GEAR, type GameMap, type GearId, type WorldState } from "@sps/shared";
 
 import { PAL } from "./palette.ts";
+import { pickupModel } from "./viewmodel.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 function softTexture(): THREE.Texture {
@@ -308,6 +309,38 @@ export class WorldFx {
     });
   }
 
+  private drops = new Map<number, THREE.Object3D>();
+  private dropRingMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.55, depthWrite: false });
+
+  /** Dropped guns: hover just off the floor, turning slowly, with a soft ring under them. */
+  private updateDrops(list: NonNullable<WorldState["drops"]>) {
+    const seen = new Set<number>();
+    for (const d of list) {
+      seen.add(d.id);
+      let g = this.drops.get(d.id);
+      if (!g) {
+        g = new THREE.Group();
+        const gun = pickupModel(d.w);
+        gun.name = "gun";
+        const ring = new THREE.Mesh(this.ringGeo, this.dropRingMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.scale.setScalar(1.1);
+        ring.position.y = -0.3;
+        g.add(gun, ring);
+        g.position.set(d.p[0], d.p[1] + 0.35, d.p[2]);
+        g.userData.phase = d.id * 1.7;
+        this.root.add(g);
+        this.drops.set(d.id, g);
+      }
+      const gun = g.getObjectByName("gun");
+      if (gun) {
+        gun.rotation.y = this.t * 0.9 + (g.userData.phase as number);
+        gun.position.y = Math.sin(this.t * 2 + (g.userData.phase as number)) * 0.05;
+      }
+    }
+    for (const [id, g] of this.drops) if (!seen.has(id)) { this.root.remove(g); this.drops.delete(id); }
+  }
+
   private cores = new Map<number, THREE.Group>();
   private coreGeo = new THREE.OctahedronGeometry(0.28, 0);
   private ringGeo = new THREE.TorusGeometry(0.5, 0.04, 6, 24);
@@ -362,6 +395,7 @@ export class WorldFx {
     if (!world) return;
     this.updateZone(world.zone, dt);
     this.updateFlags(world.flags);
+    this.updateDrops(world.drops ?? []);
     for (const m of this.gear.values()) m.seen = false;
     for (const g of world.gear) {
       let m = this.gear.get(g.id);

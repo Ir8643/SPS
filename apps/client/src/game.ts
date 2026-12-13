@@ -6,7 +6,7 @@ import {
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
   jumpVelocity,
-  maxHealthFor, SPRAY, sprayHit, JUGG, gravityFor, MUTATORS, type Mutator, modeLimits, MATCH_LENGTHS, type MatchLength,
+  maxHealthFor, SPRAY, sprayHit, nearestDrop, JUGG, gravityFor, MUTATORS, type Mutator, modeLimits, MATCH_LENGTHS, type MatchLength,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
@@ -23,7 +23,7 @@ import { Radar } from "./radar.ts";
 import { announcer } from "./announcer.ts";
 import { emptyMatchStats, type MatchStats } from "./profile.ts";
 import { ViewModel } from "./viewmodel.ts";
-import { Keys } from "./keybinds.ts";
+import { Keys, keyName } from "./keybinds.ts";
 import { Gamepads, PAD, lookCurve, type PadState } from "./gamepad.ts";
 import { Tips } from "./tips.ts";
 import { mergeStatic } from "./merge.ts";
@@ -269,6 +269,7 @@ export class Game {
       if (kb.is("ping", e.code)) this.ping();
       if (kb.is("chat", e.code)) this.toggleChat();
       if (kb.is("spray", e.code)) this.spray();
+      if (kb.is("use", e.code)) this.pickup();
       if (this.chatOpen && /^Digit[1-8]$/.test(e.code)) { this.say(Number(e.code.slice(5)) - 1); return; }
       if (kb.is("tactical", e.code)) this.tacticalPressed = true;
       if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
@@ -371,6 +372,7 @@ export class Game {
     if (p.pressed(PAD.UP)) this.ping();
     if (p.pressed(PAD.RIGHT)) this.viewmodel.inspect();
     if (p.pressed(PAD.LEFT)) this.spray();
+    if (p.pressed(PAD.DOWN)) this.pickup();
     // Click the left stick to sprint; it stays on until you let go of the stick. Click again for tactical sprint.
     if (p.pressed(PAD.L3)) this.padSprint = true;
     if (Math.hypot(p.moveX, p.moveY) < 0.3) this.padSprint = false;
@@ -732,6 +734,9 @@ export class Game {
         if (e.moved) { this.hud.message("Hotzone moved", 2); announcer.say("zoneMoved"); this.sfx.streak(true); }
         else if (e.team !== undefined) announcer.say(e.team === this.teamOf(this.myId) ? "zoneOurs" : "zoneLost");
         break;
+      case "pickup":
+        if (e.by === this.myId) { this.hud.message(`Picked up ${esc(weapon(e.w).name)}`, 1.5); this.sfx.reload(); }
+        break;
       case "flag": {
         const ours = e.team === this.teamOf(this.myId);
         if (e.team === -1) { this.hud.message(`${e.label} neutralized`, 1.5); announcer.say("flagNeutral"); }
@@ -878,6 +883,36 @@ export class Game {
     if (!sprayHit(eye, lookDir(this.yaw, this.pitch), this.map.boxes)) { this.hud.message("Get closer to a wall to spray", 1); return; }
     this.lastSpray = now;
     this.conn.send({ t: "spray" });
+  }
+
+  /** The dropped gun I'm standing over, if any. */
+  private dropHere() {
+    if (!this.alive || this.phase !== "playing" || this.killcam) return null;
+    return nearestDrop(this.world?.drops ?? [], this.move.pos);
+  }
+
+  private lastPickup = 0;
+  pickup() {
+    const now = performance.now() / 1000;
+    if (!this.dropHere() || this.chatOpen || now - this.lastPickup < 0.4) return;
+    this.lastPickup = now;
+    this.conn.send({ t: "pickup" });
+  }
+
+  /** "E  Swap for Sable 14" when standing over a gun. */
+  private updateUsePrompt() {
+    const el = document.getElementById("use-prompt");
+    if (!el) return;
+    const d = this.dropHere();
+    const held = this.weapon.loadout[this.weapon.slot];
+    const can = d && held && weapon(held).cls !== "melee";
+    el.hidden = !can;
+    if (!can) return;
+    const key = this.padActive ? "▼" : this.touch ? "Tap" : keyName(this.keymap.key("use"));
+    const text = d.w === held ? `Take ammo` : `Swap for ${esc(weapon(d.w).name)}`;
+    const html = `<kbd>${esc(key)}</kbd>${text}`;
+    if (el.innerHTML !== html) el.innerHTML = html;
+    el.onclick = () => this.pickup();
   }
 
   private ping() {
@@ -1269,6 +1304,7 @@ export class Game {
       const mine = this.world.flags.filter((f) => f.owner === myTeam).length, theirs = this.world.flags.filter((f) => f.owner !== -1 && f.owner !== myTeam).length;
       this.hud.zone(`<b>STRONGHOLDS</b> ${chips} &middot; +${mine}/s vs +${theirs}/s`, "");
     } else if (!this.course) this.hud.zone("", "");
+    this.updateUsePrompt();
     const next = this.mode === "oneshot" || this.mode === "parkour" ? null : nextStreak(this.streak);
     this.hud.streak(next ? `${next.name} ${this.streak}/${next.kills}` : "");
     this.nameplates();
