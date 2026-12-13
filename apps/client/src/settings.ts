@@ -29,6 +29,8 @@ export interface Settings {
   padSens?: number;
   /** Controller and touch: slow the aim over enemies. */
   aimAssist?: boolean;
+  /** Scene light multiplier, for dark screens and night maps. */
+  brightness?: number;
   /** Chosen attachment per weapon id. */
   attachments: Record<string, AttachmentId>;
   damageNumbers: boolean;
