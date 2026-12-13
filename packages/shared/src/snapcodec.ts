@@ -2,12 +2,12 @@ import { WEAPONS, type WeaponId } from "./weapons.ts";
 import type { NetPlayer } from "./protocol.ts";
 
 /**
- * Compact binary encoding for the player list in snapshots (21 bytes a player).
+ * Compact binary encoding for the player list in snapshots (22 bytes a player).
  * Positions in centimetres (int16), angles quantized to 16 bits; ids sent as a small per-match slot.
  * Frame layout: [u8 version][u32 json length][json: rest of the snapshot][player records].
  */
 export const SNAP_VERSION = 1;
-const RECORD = 21;
+const RECORD = 22;
 const WEAPON_LIST = Object.keys(WEAPONS) as WeaponId[];
 const WEAPON_INDEX = new Map(WEAPON_LIST.map((w, i) => [w, i]));
 const TAU = Math.PI * 2;
@@ -32,7 +32,8 @@ export function encodePlayers(players: NetPlayer[], slotOf: (id: string) => numb
     const yaw = ((p.yaw % TAU) + TAU) % TAU;
     dv.setUint16(o, clamp((yaw / TAU) * 65535, 0, 65535)); o += 2;
     dv.setInt16(o, clamp((p.pitch / (Math.PI / 2)) * 32767, -32767, 32767)); o += 2;
-    dv.setUint8(o, clamp(p.hp, 0, 255)); o += 1;
+    // Two bytes: a Juggernaut has more than 255 health.
+    dv.setUint16(o, clamp(p.hp, 0, 65535)); o += 2;
     dv.setUint8(o, (p.alive ? F_ALIVE : 0) | (p.crouch ? F_CROUCH : 0) | (p.slide ? F_SLIDE : 0) | (p.ads ? F_ADS : 0) | (p.loud ? F_LOUD : 0) | (p.team === 1 ? F_TEAM1 : 0) | (p.zip ? F_ZIP : 0)); o += 1;
     dv.setUint8(o, WEAPON_INDEX.get(p.weapon) ?? 0); o += 1;
     dv.setUint8(o, clamp(p.kills, 0, 255)); o += 1;
@@ -56,7 +57,7 @@ export function decodePlayers(buf: Uint8Array, idOf: (slot: number) => string): 
     const z = dv.getInt16(o) / 100; o += 2;
     const yaw = (dv.getUint16(o) / 65535) * TAU; o += 2;
     const pitch = (dv.getInt16(o) / 32767) * (Math.PI / 2); o += 2;
-    const hp = dv.getUint8(o); o += 1;
+    const hp = dv.getUint16(o); o += 2;
     const f = dv.getUint8(o); o += 1;
     const weapon = WEAPON_LIST[dv.getUint8(o)] ?? WEAPON_LIST[0]!; o += 1;
     const kills = dv.getUint8(o); o += 1;

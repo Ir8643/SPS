@@ -81,7 +81,7 @@ export class Hud {
       const ours = teamScore[myTeam as 0 | 1], theirs = teamScore[(1 - myTeam) as 0 | 1];
       this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams"><span class="us">${ours}</span><span class="vs">${this.scoreLimit}</span><span class="them">${theirs}</span></div>`;
     } else {
-      this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams"><span class="us">${me?.level ?? 0}</span><span class="vs">${this.scoreLimit}</span><span class="them" title="leader">${leader?.level ?? 0}</span></div>`;
+      this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams"><span class="us">${(mode === "juggernaut" ? me?.score : me?.level) ?? 0}</span><span class="vs">${this.scoreLimit}</span><span class="them" title="leader">${(mode === "juggernaut" ? leader?.score : leader?.level) ?? 0}</span></div>`;
     }
   }
 
@@ -189,9 +189,9 @@ export class Hud {
     if (!show) return;
     const teams = MODES[mode].teams;
     const row = (p: NetPlayer) =>
-      `<tr class="${p.id === myId ? "me" : ""} ${p.alive ? "" : "dead"}"><td>${esc(names.get(p.id) ?? p.id)}</td><td>${mode === "parkour" ? (p.score ? fmtTime(p.score * 100) : "&mdash;") : teams || mode === "oneshot" ? p.score : p.level}</td>${mode === "oneshot" ? `<td>${p.level}</td>` : ""}<td>${p.kills}</td><td>${p.deaths}</td><td>${p.ping || "BOT"}</td></tr>`;
-    const head = `<tr><th>Player</th><th>${mode === "parkour" ? "Best" : teams || mode === "oneshot" ? "Score" : "Level"}</th>${mode === "oneshot" ? "<th>Lives</th>" : ""}<th>K</th><th>D</th><th>Ping</th></tr>`;
-    const sorted = [...players].sort((a, b) => (mode === "parkour" ? (a.score || 1e9) - (b.score || 1e9) : teams ? b.score - a.score : b.level - a.level) || b.kills - a.kills);
+      `<tr class="${p.id === myId ? "me" : ""} ${p.alive ? "" : "dead"}"><td>${esc(names.get(p.id) ?? p.id)}</td><td>${mode === "parkour" ? (p.score ? fmtTime(p.score * 100) : "&mdash;") : teams || mode === "oneshot" || mode === "juggernaut" ? p.score : p.level}</td>${mode === "oneshot" ? `<td>${p.level}</td>` : ""}<td>${p.kills}</td><td>${p.deaths}</td><td>${p.ping || "BOT"}</td></tr>`;
+    const head = `<tr><th>Player</th><th>${mode === "parkour" ? "Best" : teams || mode === "oneshot" || mode === "juggernaut" ? "Score" : "Level"}</th>${mode === "oneshot" ? "<th>Lives</th>" : ""}<th>K</th><th>D</th><th>Ping</th></tr>`;
+    const sorted = [...players].sort((a, b) => (mode === "parkour" ? (a.score || 1e9) - (b.score || 1e9) : teams || mode === "juggernaut" ? b.score - a.score : b.level - a.level) || b.kills - a.kills);
     if (teams) {
       const t = (n: number) => `<h3 class="team${n}">${n === 0 ? "Blue" : "Red"}</h3><table>${head}${sorted.filter((p) => p.team === n).map(row).join("")}</table>`;
       this.board.innerHTML = t(0) + t(1);

@@ -6,7 +6,7 @@ import {
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
   jumpVelocity,
-  maxHealthFor, SPRAY, sprayHit, modeLimits, MATCH_LENGTHS, type MatchLength,
+  maxHealthFor, SPRAY, sprayHit, JUGG, modeLimits, MATCH_LENGTHS, type MatchLength,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
@@ -153,8 +153,11 @@ export class Game {
     if (length !== "normal") this.hud.tag += ` &middot; ${MATCH_LENGTHS[length].name}`;
   }
 
+  private amJugg = false;
+  private hardcore = false;
   /** Hardcore: low health and a stripped HUD. */
   setHardcore(on: boolean) {
+    this.hardcore = on;
     this.hud.maxHp = maxHealthFor(on);
     this.hud.tag = on ? " &middot; Hardcore" : "";
     this.hp = Math.min(this.hp, this.hud.maxHp);
@@ -532,6 +535,14 @@ export class Game {
       this.gearSelf = { lethal: m.self.lethal, tactical: m.self.tactical };
       const wasAlive = this.alive;
       this.alive = m.self.respawnIn <= 0 && (me?.alive ?? false);
+      if (this.mode === "juggernaut") {
+        const jugg = me?.level === 1;
+        if (jugg !== this.amJugg) {
+          this.amJugg = jugg;
+          this.hud.maxHp = jugg ? JUGG.hp : maxHealthFor(this.hardcore);
+          if (jugg) { this.hud.medal("Juggernaut", "Only you score now. Don't go down."); this.sfx.streak(true); }
+        }
+      }
       this.respawnIn = m.self.respawnIn;
       const before = new THREE.Vector3(this.move.pos.x, this.move.pos.y, this.move.pos.z);
       let mv = cloneMove(m.self.move);
@@ -574,7 +585,7 @@ export class Game {
       boxes: this.map.boxes,
       pads: this.map.pads,
       zips: this.map.zips,
-      speedMult: activeWeapon(ws).moveMult * this.liveMods().speedMult * (this.stun > 0 ? 0.55 : 1) * (this.mode === "infected" && this.teamOf(this.myId) === 1 ? 1.08 : 1),
+      speedMult: activeWeapon(ws).moveMult * this.liveMods().speedMult * (this.stun > 0 ? 0.55 : 1) * (this.mode === "infected" && this.teamOf(this.myId) === 1 ? 1.08 : 1) * (this.amJugg ? JUGG.speed : 1),
       ads: ws.ads > 0.5,
       canMove: this.alive && this.phase === "playing",
     };
@@ -643,7 +654,7 @@ export class Game {
         if (e.killer === this.myId && e.victim !== this.myId) this.onMyKill(e.victim, e.headshot);
         if (e.killer === this.myId && e.victim !== this.myId) {
           this.sfx.kill();
-          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : this.mode === "ffa" ? "+1" : this.mode === "oneshot" ? "+1 ROUND" : this.mode === "harvest" ? "+50" : this.mode === "infected" ? (this.teamOf(this.myId) === 1 ? "INFECTED +100" : "+50") : "+100";
+          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : this.mode === "ffa" ? "+1" : this.mode === "oneshot" ? "+1 ROUND" : this.mode === "juggernaut" ? (this.amJugg ? "+1" : "KILL") : this.mode === "harvest" ? "+50" : this.mode === "infected" ? (this.teamOf(this.myId) === 1 ? "INFECTED +100" : "+50") : "+100";
           this.hud.popup(e.headshot ? `${pts} HEADSHOT` : pts);
         }
         if (e.victim === this.myId && e.killer !== this.myId && this.settings.killcam !== false) this.startKillcam(e.killer);
@@ -746,7 +757,7 @@ export class Game {
     if (this.mode === "oneshot") return this.latest.filter((p) => p.level > 0).length <= 2 || (this.timeLeft > 0 && this.timeLeft <= 60);
     if (this.mode === "infected") return this.teamScore[0] <= 1 || (this.timeLeft > 0 && this.timeLeft <= 45);
     if (this.timeLeft > 0 && this.timeLeft <= 60) return true;
-    const top = m.teams ? Math.max(...this.teamScore) : Math.max(0, ...this.latest.map((p) => p.level));
+    const top = m.teams ? Math.max(...this.teamScore) : Math.max(0, ...this.latest.map((p) => (this.mode === "juggernaut" ? p.score : p.level)));
     return top >= this.limits.scoreLimit * 0.8;
   }
 
@@ -960,8 +971,10 @@ export class Game {
       const head = new THREE.Vector3(p.pos.x, p.pos.y + 2.05, p.pos.z);
       const d = head.distanceTo(eye);
       const ally = teams && p.team === meTeam;
+      const jugg = this.mode === "juggernaut" && p.level === 1;
       let show = ally && d < 70;
-      if (!ally && d < 80) {
+      if (jugg && d < 90) show = rayWorld({ x: eye.x, y: eye.y, z: eye.z }, head.clone().sub(eye).normalize(), this.map.boxes, d) >= d - 0.6;
+      else if (!ally && d < 80) {
         const to = head.clone().sub(eye).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.x * look.x + to.y * look.y + to.z * look.z)));
         show = ang < Math.max(0.025, 0.6 / d) && rayWorld({ x: eye.x, y: eye.y, z: eye.z }, { x: to.x, y: to.y, z: to.z }, this.map.boxes, d) >= d - 0.6;
@@ -972,8 +985,8 @@ export class Game {
       seen.add(p.id);
       let el = this.plateEls.get(p.id);
       if (!el) { el = document.createElement("div"); this.plates.appendChild(el); this.plateEls.set(p.id, el); }
-      el.className = ally ? "" : "enemy";
-      el.textContent = this.playerName(p.id);
+      el.className = jugg ? "enemy jugg" : ally ? "" : "enemy";
+      el.textContent = jugg ? `★ ${this.playerName(p.id)}` : this.playerName(p.id);
       el.style.left = `${((sp.x + 1) / 2) * innerWidth}px`;
       el.style.top = `${((1 - sp.y) / 2) * innerHeight}px`;
     }
@@ -1197,7 +1210,7 @@ export class Game {
 
     // HUD
     const me = this.latest.find((p) => p.id === this.myId);
-    const leader = [...this.latest].sort((a, b) => b.level - a.level)[0];
+    const leader = [...this.latest].sort((a, b) => (this.mode === "juggernaut" ? b.score - a.score : b.level - a.level))[0];
     this.hud.vitals(this.alive ? this.hp : 0, this.weapon);
     this.hud.gear(this.gearSelf, this.stun);
     if (this.touch && this.gearSelf) this.touch.setCounts(this.gearSelf.lethal.n, this.gearSelf.tactical.n);
