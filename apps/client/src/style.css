@@ -272,3 +272,5 @@ button.vote .muted { font-size: 11px; }
 .daily h3 { gap: 8px; }
 @media (max-height: 500px) { .daily { padding: 8px 10px; } .challenge { margin: 4px 0; font-size: 12px; } .profile-mini #account { display: none; } }
 body.touch #open-controls { display: none; }
+
+.award { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background: #facc1522; color: #facc15; border: 1px solid #facc1555; vertical-align: middle; }

@@ -505,6 +505,26 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#arm-tabs button")
 
 // ------------------------------------------------------------ end screen
 
+/** End-of-match awards: one holder each, ties go to the higher score. */
+function accolades(players: MatchResult["players"]) {
+  const out = new Map<string, { name: string; how: string }[]>();
+  const give = (id: string | undefined, name: string, how: string) => { if (id) out.set(id, [...(out.get(id) ?? []), { name, how }]); };
+  // Spread the awards: prefer someone without one yet when they qualify too.
+  const by = (f: (p: MatchResult["players"][number]) => number, ok: (p: MatchResult["players"][number]) => boolean) => {
+    const list = [...players].filter(ok).sort((a, b) => f(b) - f(a) || b.score - a.score);
+    const best = list[0];
+    if (!best) return undefined;
+    const fresh = list.find((p) => !out.has(p.id) && f(p) >= f(best) * 0.75);
+    return fresh ?? best;
+  };
+  if (players.length < 2) return out;
+  give(by((p) => p.score, () => true)?.id, "MVP", "Top score");
+  give(by((p) => p.kills, (p) => p.kills > 0)?.id, "Top Gun", "Most kills");
+  give(by((p) => p.kills / Math.max(1, p.deaths), (p) => p.kills >= 3)?.id, "Clinical", "Best kill/death ratio");
+  give(by((p) => 1 / (1 + p.deaths), (p) => p.kills > 0)?.id, "Survivor", "Fewest deaths");
+  return out;
+}
+
 function showEnd(r: MatchResult) {
   if (!lobby) return;
   const me = r.players.find((p) => p.id === myId);
@@ -516,8 +536,9 @@ function showEnd(r: MatchResult) {
   music.stinger(title === "Victory");
   setTimeout(() => { if (!$("end").hidden || !game) music.play("menu"); }, 4500);
   announcer.say(title === "Victory" ? "win" : title === "Defeat" ? "lose" : title === "Draw" ? "draw" : "lose");
+  const awards = accolades(r.players);
   const rows = [...r.players].sort((a, b) => b.score - a.score || b.kills - a.kills)
-    .map((p) => `<tr class="${p.id === myId ? "me" : ""}"><td>${esc(p.name)}</td><td>${teams ? (p.team === 0 ? "Blue" : "Red") : ""}</td><td>${p.score}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`).join("");
+    .map((p) => `<tr class="${p.id === myId ? "me" : ""}"><td>${esc(p.name)}${(awards.get(p.id) ?? []).map((a) => ` <span class="award" title="${esc(a.how)}">${esc(a.name)}</span>`).join("")}</td><td>${teams ? (p.team === 0 ? "Blue" : "Red") : ""}</td><td>${p.score}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`).join("");
   $("end-board").innerHTML = `<table><tr><th>Player</th><th>${teams ? "Team" : ""}</th><th>Score</th><th>K</th><th>D</th></tr>${rows}</table>`;
   // Range kills are practice: no XP or challenge progress.
   if (me && game && lobby.mode !== "range") {
