@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, STRONGHOLD, strongholdPoints, stepFlag, type FlagState, DROP, dropsOn, droppable, nearestDrop, type AttachmentId, BREACH, breachSites, attackersIn, siteAt, isRoundMode, type BreachSite, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, MUTATOR_IDS, gravityFor, type Mutator, JUGG, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks, segmentHitsBox,
+  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, MUTATOR_IDS, gravityFor, speedFor, GEAR_REFILL, type Mutator, JUGG, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks, segmentHitsBox,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -692,7 +692,7 @@ export class Match extends DurableObject<Env> {
     p.move = stepMovement(p.move, input, TICK_SECONDS, {
       grapple,
       gravityMult: gravityFor(this.mutator),
-      boxes: this.map.boxes, pads: this.map.pads, zips: this.map.zips, speedMult: w.moveMult * mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1) * (this.isJugg(p) ? JUGG.speed : 1), ads: p.weapon.ads > 0.5, canMove,
+      boxes: this.map.boxes, pads: this.map.pads, zips: this.map.zips, speedMult: speedFor(this.mutator) * w.moveMult * mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1) * (this.isJugg(p) ? JUGG.speed : 1), ads: p.weapon.ads > 0.5, canMove,
     });
     if (canMove) {
       if (input.lethal && !p.prevLethal && p.lethalN > 0) { p.lethalN--; this.throwGear(p, input, p.lethal); }
@@ -867,6 +867,7 @@ export class Match extends DurableObject<Env> {
     }
     by.kills++;
     by.streak++;
+    if (this.mutator === "vampire" && by.alive) by.hp = Math.max(by.hp, this.isJugg(by) ? JUGG.hp : maxHealthFor(this.hardcore));
     const streaks = this.mode !== "oneshot" && this.mode !== "juggernaut";
     if (streaks && by.streak === STREAKS.pulse.kills) this.callPulse(by);
     if (streaks && by.streak === STREAKS.sentry.kills) this.callSentry(by);
@@ -1283,6 +1284,19 @@ export class Match extends DurableObject<Env> {
     p.protectedUntil = 0;
   }
 
+  /** Bottomless gear: top lethals and tacticals back up on a timer. */
+  private gearRefillAt = 0;
+  private refillGear() {
+    if (this.now < this.gearRefillAt) return;
+    this.gearRefillAt = this.now + GEAR_REFILL;
+    if (this.mode === "oneshot" || this.mode === "parkour") return;
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      if (!(this.mode === "infected" && p.team === 1)) p.lethalN = Math.max(p.lethalN, 1 + p.mods.extraGear);
+      p.tacticalN = Math.max(p.tacticalN, 2 + p.mods.extraGear);
+    }
+  }
+
   private stepWorld(frozen: boolean) {
     const now = this.now;
     this.smokes = this.smokes.filter((c) => c.until > now);
@@ -1290,6 +1304,7 @@ export class Match extends DurableObject<Env> {
     if (this.zonePoints.length && !frozen) this.stepZone();
     if (this.flags.length && !frozen) this.stepFlags();
     if (this.drops.length) this.drops = this.drops.filter((d) => d.until > now);
+    if (this.mutator === "bottomless" && !frozen && this.phase === "playing") this.refillGear();
     if (this.mode === "harvest" && !frozen) this.stepCores();
     if (this.mode === "infected") this.stepInfected(frozen);
     if (this.sentries.length && !frozen) this.stepSentries();
