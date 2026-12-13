@@ -25,6 +25,8 @@ export interface Settings {
   /** Phones: look speed and on-screen button size. */
   touchSens: number;
   touchScale: number;
+  /** Controller look speed. */
+  padSens?: number;
   /** Chosen attachment per weapon id. */
   attachments: Record<string, AttachmentId>;
   damageNumbers: boolean;
