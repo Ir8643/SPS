@@ -29,6 +29,11 @@ export interface Settings {
   padSens?: number;
   /** Controller and touch: slow the aim over enemies. */
   aimAssist?: boolean;
+  /** Mouse look speed while aiming, relative to hip. */
+  adsSens?: number;
+  /** Press once to aim or crouch instead of holding. */
+  toggleAds?: boolean;
+  toggleCrouch?: boolean;
   /** Scene light multiplier, for dark screens and night maps. */
   brightness?: number;
   /** Chosen attachment per weapon id. */

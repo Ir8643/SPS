@@ -242,6 +242,9 @@ export class Game {
       if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
       if (this.killcam && (kb.is("jump", e.code) || kb.is("melee", e.code))) this.stopKillcam();
       else if (this.spectating && kb.is("jump", e.code) && !e.repeat) this.spectateNext();
+      if (kb.is("crouch", e.code) && !e.repeat && this.settings.toggleCrouch) this.crouchToggled = !this.crouchToggled;
+      // Sprinting stands you up and drops a toggled aim.
+      if (kb.is("sprint", e.code) && !e.repeat) { this.crouchToggled = false; this.adsToggled = false; }
       if (kb.is("jump", e.code) || kb.is("crouch", e.code) || e.code.startsWith("Arrow")) e.preventDefault();
     });
     on("keyup", (e) => {
@@ -252,7 +255,8 @@ export class Game {
       // With a controller and no pointer lock, a stray mouse must not turn the camera.
       if (!this.locked || (this.padActive && !FORCE_LOCK && document.pointerLockElement !== this.renderer.domElement)) return;
       const zoom = 1 + (activeWeapon(this.weapon).zoom - 1) * this.weapon.ads;
-      const k = (0.0022 * this.settings.sensitivity / zoom) * (this.stun > 0 ? 0.45 : 1);
+      const adsK = 1 + ((this.settings.adsSens ?? 1) - 1) * this.weapon.ads;
+      const k = (0.0022 * this.settings.sensitivity * adsK / zoom) * (this.stun > 0 ? 0.45 : 1);
       this.yaw -= e.movementX * k;
       this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * k));
     });
@@ -260,7 +264,7 @@ export class Game {
       if (!this.locked) return;
       if (e.button === 0) this.mouse.left = true;
       if (e.button === 0 && this.spectating) this.spectateNext();
-      if (e.button === 2) this.mouse.right = true;
+      if (e.button === 2) { if (this.settings.toggleAds) this.adsToggled = !this.adsToggled; else this.mouse.right = true; }
       if (e.button === 1) { e.preventDefault(); this.ping(); }
     });
     on("mouseup", (e) => {
@@ -414,9 +418,10 @@ export class Game {
     input.pitch = this.pitch;
     input.jump = kb.held("jump", k);
     input.sprint = kb.held("sprint", k);
-    input.crouch = kb.held("crouch", k);
+    if (!this.alive) this.adsToggled = this.crouchToggled = false;
+    input.crouch = this.settings.toggleCrouch ? this.crouchToggled : kb.held("crouch", k);
     input.fire = this.mouse.left;
-    input.ads = this.mouse.right;
+    input.ads = this.settings.toggleAds ? this.adsToggled : this.mouse.right;
     input.reload = this.reloadPressed;
     input.melee = this.meleePressed;
     input.slot = this.wantSlot;
@@ -1126,6 +1131,9 @@ export class Game {
   private killcam: { killer: string; t: number; end: number } | null = null;
   /** Elimination: the teammate whose view we follow while out of the round. */
   private spectating: string | null = null;
+  /** Toggle-to-aim and toggle-to-crouch state. */
+  private adsToggled = false;
+  private crouchToggled = false;
   private lastAliveSaid = false;
 
   /** Elimination: tell the last player standing on a team, once a round. */

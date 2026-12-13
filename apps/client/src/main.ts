@@ -725,6 +725,7 @@ function openSettings(from: typeof settingsReturn) {
   bind("sens", s.sensitivity, (v) => v.toFixed(2), (v) => (s.sensitivity = v));
   bind("tsens", s.touchSens ?? 1, (v) => v.toFixed(2), (v) => (s.touchSens = v));
   bind("psens", s.padSens ?? 1, (v) => v.toFixed(2), (v) => (s.padSens = v));
+  bind("adssens", s.adsSens ?? 1, (v) => `${Math.round(v * 100)}%`, (v) => (s.adsSens = v));
   bind("tscale", s.touchScale ?? 1, (v) => `${Math.round(v * 100)}%${game ? " (next match)" : ""}`, (v) => (s.touchScale = v));
   bind("fov", s.fov, (v) => `${v}°`, (v) => (s.fov = v));
   bind("bright", s.brightness ?? 1, (v) => `${Math.round(v * 100)}%`, (v) => { s.brightness = v; game?.applySettings(s); });
@@ -761,6 +762,12 @@ function openSettings(from: typeof settingsReturn) {
   const aa = $<HTMLInputElement>("aim-assist");
   aa.checked = s.aimAssist !== false;
   aa.onchange = () => { s.aimAssist = aa.checked; saveSettings(s); game?.applySettings(s); };
+  const ta = $<HTMLInputElement>("toggle-ads");
+  ta.checked = !!s.toggleAds;
+  ta.onchange = () => { s.toggleAds = ta.checked; saveSettings(s); game?.applySettings(s); };
+  const tc = $<HTMLInputElement>("toggle-crouch");
+  tc.checked = !!s.toggleCrouch;
+  tc.onchange = () => { s.toggleCrouch = tc.checked; saveSettings(s); game?.applySettings(s); };
   const kc = $<HTMLInputElement>("killcam-opt");
   kc.checked = s.killcam;
   kc.onchange = () => { s.killcam = kc.checked; saveSettings(s); game?.applySettings(s); };
