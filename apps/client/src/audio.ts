@@ -96,6 +96,8 @@ export class Sfx {
   zip() { this.tone(1400, 0.5, 0.12, "sawtooth", 0, 900); this.burst(3000, 0.5, 0.45, 0.12); }
   /** Launch pad: a rising whoosh. */
   launch() { this.tone(180, 0.4, 0.28, "sine", 0, 760); this.burst(900, 0.6, 0.35, 0.22); }
+  /** Spray can: a short hiss, quieter with distance. */
+  spray(vol = 1) { this.burst(5200, 0.8, 0.45, 0.3 * vol); this.tone(2600, 0.04, 0.05 * vol, "square"); }
   mantle() { this.burst(600, 0.8, 0.12, 0.2); this.burst(250, 1, 0.08, 0.18); }
   /** Looping background bed for a map: wind, distant city or machine hum. Returns a stop function. */
   ambience(kind: "wind" | "city" | "hum"): () => void {

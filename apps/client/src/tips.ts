@@ -9,7 +9,7 @@ const KEYS = [
   "Chain kills for scorestreaks: Pulse Scan at 4, Sentry at 6, Mortar Barrage at 8, Overdrive at 10.",
   "Press Z or middle mouse to ping a spot or an enemy for your team. T opens quick chat.",
   "Green pads launch you up onto roofs. Jump into a zipline cable to ride it; jump or crouch to let go.",
-  "Press I to inspect your gun. Change keys any time in Controls.",
+  "Press I to inspect your gun, B to spray your calling card on a wall. Change keys any time in Controls.",
 ];
 const TOUCHES = [
   "Left side: drag to move, push to the edge to sprint. Right side: drag to look.",

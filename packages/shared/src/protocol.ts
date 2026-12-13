@@ -108,7 +108,9 @@ export type GameEvent =
   /** A teammate's ping: a spot, or an enemy they spotted. Only sent to that team. */
   | { e: "mark"; by: string; team: number; at: Vec3; enemy: boolean }
   /** A quick-chat line (index into QUICK_CHAT). Team-only in team modes. */
-  | { e: "say"; by: string; team: number; line: number };
+  | { e: "say"; by: string; team: number; line: number }
+  /** A spray tag: the player's calling card emblem on a surface. */
+  | { e: "spray"; by: string; at: Vec3; n: Vec3; card: string };
 
 export interface SelfState {
   move: MoveState;
@@ -161,6 +163,7 @@ export type ClientMessage =
   | { t: "removeBot" }
   | { t: "mark"; at: [number, number, number]; enemy: boolean }
   | { t: "say"; line: number }
+  | { t: "spray" }
   | { t: "ping"; c: number; rtt?: number };
 
 /** Server -> client */
