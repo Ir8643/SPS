@@ -30,6 +30,7 @@ for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev
 const standalone = (navigator as Navigator & { standalone?: boolean }).standalone || matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
 if (IS_IOS && !standalone) queueMicrotask(() => { document.getElementById("ios-tip")!.hidden = false; });
 import { ATTACHMENTS, ATTACHMENT_IDS, type AttachmentId } from "@sps/shared";
+import { bestTime, fmtTime } from "./course.ts";
 import { isUnlocked, newlyUnlocked, nextUnlock, unlockLevel } from "./unlocks.ts";
 import { dailyView, recordDaily, resetsIn } from "./challenges.ts";
 import { accuracy, CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
@@ -638,7 +639,7 @@ function showEnd(r: MatchResult) {
     const stats = { ...game.stats, score: me.score };
     const before = levelOf(career.xp).level;
     const prevCareer = JSON.parse(JSON.stringify(career)) as typeof career;
-    const { xp: matchXp, newCards } = recordMatch(career, stats, title === "Victory");
+    const { xp: matchXp, newCards } = recordMatch(career, stats, title === "Victory", lobby.mode);
     const finished = recordDaily(stats, title === "Victory");
     const bonus = finished.reduce((n, c) => n + c.xp, 0);
     if (bonus) { career.xp += bonus; saveCareer(career); }
@@ -696,6 +697,20 @@ function renderProfile() {
     stat("Headshots", career.headshots), stat("Gear kills", career.gearKills), stat("Melee kills", career.knifeKills),
     stat("Best streak", career.bestStreak), stat("Accuracy", accuracy(career.shots, career.hits)), stat("Damage", career.damage ?? 0), stat("Favourite", fav ? sourceName(fav as KillSource) : "-"),
   ].join("");
+  // Weapons: kills with each, as bars against the favourite.
+  const weapons = Object.entries(career.byWeapon).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const topW = weapons[0]?.[1] ?? 1;
+  $("profile-weapons").innerHTML = weapons.length
+    ? weapons.map(([id, n]) => `<div class="bar"><span>${esc(sourceName(id as KillSource))}</span><i style="width:${(100 * n) / topW}%"></i><b>${n}</b></div>`).join("")
+    : `<p class="muted">Get some kills to see your weapon stats.</p>`;
+  // Modes: matches, win rate and K/D for each mode played.
+  const modes = Object.entries(career.byMode ?? {}).filter(([id]) => id in MODES).sort((a, b) => b[1].matches - a[1].matches);
+  $("profile-modes").innerHTML = modes.length
+    ? `<table><tr><th>Mode</th><th>Played</th><th>Win %</th><th>K/D</th></tr>${modes.map(([id, r]) => `<tr><td>${esc(MODES[id as ModeId].name)}</td><td>${r.matches}</td><td>${Math.round((100 * r.wins) / Math.max(1, r.matches))}%</td><td>${r.kills + r.deaths ? (r.kills / Math.max(1, r.deaths)).toFixed(2) : "-"}</td></tr>`).join("")}</table>`
+    : `<p class="muted">Finish a match to start your mode record.</p>`;
+  // Parkour personal bests.
+  const runs = MAP_IDS.filter((id) => MAPS[id].course).map((id) => [id, bestTime(id)] as const);
+  $("profile-parkour").innerHTML = runs.map(([id, ms]) => `<div><b>${ms ? fmtTime(ms) : "&mdash;"}</b>${esc(MAPS[id].name)}</div>`).join("");
   $("card-grid").innerHTML = CARDS.map((c) => {
     const owned = career.unlocked.includes(c.id);
     return `<div class="cc ${owned ? "" : "locked"} ${c.id === career.card ? "sel" : ""}" data-id="${c.id}" title="${esc(c.how)}"><img src="${cardUrl(c.id, owned ? c.name : "Locked", 0, 300)}" alt="${esc(c.name)}"><div class="how">${owned ? esc(c.name) : esc(c.how)}</div></div>`;
@@ -809,7 +824,7 @@ async function refreshAccount() {
 async function refreshLeaderboard() {
   const rows = await leaderboard();
   $("leaderboard").innerHTML = rows.length
-    ? `<h3>Leaderboard</h3><table><tr><th>Player</th><th>Lvl</th><th>Kills</th><th>K/D</th></tr>${rows.map((r) => `<tr><td>${esc(r.username)}</td><td>${r.level}</td><td>${r.kills}</td><td>${(r.kills / Math.max(1, r.deaths)).toFixed(2)}</td></tr>`).join("")}</table>`
+    ? `<h3>Leaderboard</h3><table><tr><th>Player</th><th>Lvl</th><th>Kills</th><th>K/D</th></tr>${rows.map((r) => `<tr><td>${esc(r.username)}</td><td>${r.level}</td><td>${r.kills}</td><td>${r.kills + r.deaths ? (r.kills / Math.max(1, r.deaths)).toFixed(2) : "-"}</td></tr>`).join("")}</table>`
     : "";
 }
 $("signin").onclick = async () => {

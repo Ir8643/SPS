@@ -18,7 +18,11 @@ export interface Career {
   damage?: number;
   card: string;
   unlocked: string[];
+  /** Per-mode record: matches, wins, kills, deaths. */
+  byMode?: Record<string, ModeRecord>;
 }
+
+export interface ModeRecord { matches: number; wins: number; kills: number; deaths: number }
 
 export interface MatchStats {
   kills: number;
@@ -93,7 +97,15 @@ export const CARDS: CardDef[] = [
 export const cardDef = (id: string) => CARDS.find((c) => c.id === id) ?? CARDS[0]!;
 
 /** Add a finished match to the career; returns XP earned and any newly unlocked cards. */
-export function recordMatch(c: Career, m: MatchStats, won: boolean): { xp: number; newCards: CardDef[] } {
+export function recordMatch(c: Career, m: MatchStats, won: boolean, mode?: string): { xp: number; newCards: CardDef[] } {
+  if (mode) {
+    c.byMode ??= {};
+    const r = (c.byMode[mode] ??= { matches: 0, wins: 0, kills: 0, deaths: 0 });
+    r.matches++;
+    if (won) r.wins++;
+    r.kills += m.kills;
+    r.deaths += m.deaths;
+  }
   const xp = 150 + m.kills * 60 + m.headshots * 20 + (won ? 300 : 0) + Math.min(400, Math.round(m.score / 5));
   c.xp += xp;
   c.matches++;
