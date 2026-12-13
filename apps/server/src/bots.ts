@@ -146,7 +146,7 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
     if (objD < 2.5 && !knife) input.forward = 0;
     // A precise objective (carrying the beacon home, grabbing it) wins over chasing the fight.
     const pushObj = objective && (objD < 14 || ((objective as PreciseGoal).precise && tick >= (brain.detour ?? 0)));
-    if (pushObj) brain.goal = (objective as PreciseGoal).precise ? waypoint(bot, brain, map, objective, tick) : { x: objective.x, y: 0, z: objective.z };
+    if (pushObj) brain.goal = { x: objective.x, y: 0, z: objective.z };
     else if (!(brain.detour && tick < brain.detour)) brain.goal = { ...tp };
   } else {
     brain.targetId = null;
@@ -194,8 +194,11 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
       }
     }
     // Touch objectives (a beacon to grab, a base to reach) need the exact spot, not somewhere near it.
-    if (objective && (objective as PreciseGoal).precise && !brain.zipTo && !brain.padGoal && tick >= (brain.detour ?? 0)) brain.goal = waypoint(bot, brain, map, objective, tick);
-    const dx = brain.goal.x - bot.move.pos.x, dz = brain.goal.z - bot.move.pos.z;
+    if (objective && (objective as PreciseGoal).precise && !brain.zipTo && !brain.padGoal && tick >= (brain.detour ?? 0)) brain.goal = { x: objective.x, y: 0, z: objective.z };
+    // On the ground floor, walk the grid route to the goal rather than straight into whatever is in the way.
+    const routed = !brain.zipTo && !brain.padGoal && !bot.move.hook && tick >= (brain.detour ?? 0) && pos.y < 1.5 && brain.goal.y < 1.5;
+    const steer = routed ? waypoint(bot, brain, map, brain.goal, tick) : brain.goal;
+    const dx = steer.x - bot.move.pos.x, dz = steer.z - bot.move.pos.z;
     const wantYaw = Math.atan2(-dx, -dz);
     const turn = 4 * TICK_SECONDS;
     yaw += Math.max(-turn, Math.min(turn, angleDiff(wantYaw, yaw)));
@@ -213,7 +216,8 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
         // Far enough to build speed, so the hook carries us up and over the edge.
         if (at && at.y > bot.move.pos.y + 2.5 && Math.hypot(at.x - bot.move.pos.x, at.z - bot.move.pos.z) > 3 && (!best || at.y > best.y)) best = { y: at.y, pitch: pt };
       }
-      if (best) { input.tactical = true; pitch = best.pitch; }
+      // Commit to the climb: no grid routing until it is done.
+      if (best) { input.tactical = true; pitch = best.pitch; brain.detour = tick + 150; }
     }
   }
 
