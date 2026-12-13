@@ -85,7 +85,7 @@ export class Game {
   private lightPool: THREE.PointLight[] = [];
   private nextLight = 0;
   private stopAmbience: () => void = () => {};
-  private touch: TouchControls | null = TOUCH ? new TouchControls() : null;
+  private touch: TouchControls | null = null;
   private touchActive = false;
   private mouse = { left: false, right: false };
   private reloadPressed = false;
@@ -163,6 +163,7 @@ export class Game {
     this.scene.add(mapMesh);
     this.radar = new Radar(this.map);
     this.hud.root.appendChild(this.radar.canvas);
+    if (TOUCH) this.touch = new TouchControls(settings.touchScale ?? 1);
     if (this.touch) { this.touch.root.hidden = true; this.hud.root.appendChild(this.touch.root); }
     this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId), this.quality.lights > 0);
     this.scene.add(this.worldFx.root);
@@ -275,7 +276,7 @@ export class Game {
     if (!t || !this.touchActive) return;
     const [dx, dy] = t.takeLook();
     const zoom = 1 + (activeWeapon(this.weapon).zoom - 1) * this.weapon.ads;
-    const k = (0.0042 * this.settings.sensitivity / zoom) * (this.stun > 0 ? 0.45 : 1);
+    const k = (0.0042 * (this.settings.touchSens ?? 1) / zoom) * (this.stun > 0 ? 0.45 : 1);
     this.yaw -= dx * k;
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * k));
     if (t.take("reload")) this.reloadPressed = true;

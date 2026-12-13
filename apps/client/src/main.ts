@@ -662,6 +662,8 @@ function openSettings(from: typeof settingsReturn) {
     input.oninput = () => { const v = Number(input.value); label.textContent = fmt(v); set(v); };
   };
   bind("sens", s.sensitivity, (v) => v.toFixed(2), (v) => (s.sensitivity = v));
+  bind("tsens", s.touchSens ?? 1, (v) => v.toFixed(2), (v) => (s.touchSens = v));
+  bind("tscale", s.touchScale ?? 1, (v) => `${Math.round(v * 100)}%${game ? " (next match)" : ""}`, (v) => (s.touchScale = v));
   bind("fov", s.fov, (v) => `${v}°`, (v) => (s.fov = v));
   bind("vol", s.volume, (v) => `${Math.round(v * 100)}%`, (v) => { s.volume = v; sfx.volume = v; });
   bind("music", s.music, (v) => `${Math.round(v * 100)}%`, (v) => { s.music = v; music.setVolume(v); if (v > 0 && audioReady) music.play(game ? "match" : "menu"); });
