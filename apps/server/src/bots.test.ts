@@ -55,3 +55,40 @@ describe("bot weapons", () => {
     expect(botThink(bot, bot.bot!, [bot], map, 2, false).slot).toBe(1);
   });
 });
+
+describe("bot grapple", () => {
+  it("a bot with a grapple hooks a tall building ahead and climbs onto it", async () => {
+    const { MAPS, newMoveState } = await import("@sps/shared");
+    const { botThink, newBrain } = await import("./bots.ts");
+    const { newPlayer } = await import("./player.ts");
+    const map = MAPS.depot;
+    const bot = newPlayer("b", "Bot", 0, null, newBrain(5), 0);
+    bot.alive = true;
+    bot.tactical = "grapple";
+    bot.tacticalN = 2;
+    // Eight metres south of the signal tower (roof 5 m), facing it.
+    bot.move = newMoveState({ x: -21, y: 0, z: -23.5 });
+    bot.lastInput = { ...bot.lastInput, yaw: Math.PI };
+    bot.bot!.goal = { x: -21, y: 0, z: -5 };
+    bot.bot!.lastPos = { ...bot.move.pos };
+    // Find a tick where the bot decides to grapple (it's a random choice).
+    let input = botThink(bot, bot.bot!, [bot], map, 100, true);
+    for (let t = 101; t < 3000 && !input.tactical; t++) { bot.move = newMoveState({ x: -21, y: 0, z: -23.5 }); bot.bot!.goal = { x: -21, y: 0, z: -5 }; input = botThink(bot, bot.bot!, [bot], map, t, true); }
+    expect(input.tactical).toBe(true);
+    // Run it like the server: the hook bites, the bot reels up and mantles onto the roof.
+    const { TICK_SECONDS, stepMovement } = await import("@sps/shared");
+    const ctx = { boxes: map.boxes, pads: map.pads, zips: map.zips, speedMult: 1, ads: false, canMove: true };
+    let prevTac = false, top = 0, inp = input;
+    for (let t = 0; t < 60 * 4; t++) {
+      if (t > 0) inp = botThink(bot, bot.bot!, [bot], map, 101 + t, true);
+      const grapple = bot.tacticalN > 0 && inp.tactical && !prevTac;
+      const had = !!bot.move.hook;
+      bot.move = stepMovement(bot.move, inp, TICK_SECONDS, { ...ctx, grapple });
+      if (grapple && !had && bot.move.hook) bot.tacticalN--;
+      prevTac = inp.tactical;
+      bot.lastInput = inp;
+      if (bot.move.grounded) top = Math.max(top, bot.move.pos.y);
+    }
+    expect(top).toBeGreaterThanOrEqual(4.9);
+  });
+});

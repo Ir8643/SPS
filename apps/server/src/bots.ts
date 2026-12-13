@@ -1,4 +1,5 @@
 import {
+  grappleTarget,
   MAPS, PLAYER, TICK_SECONDS, ZIP, jumpVelocity, emptyInput, eyeHeight, forwardXZ, hash01, lineOfSight, smokeBlocks, type SmokeCloud,
   type BotSkill, type GameMap, type PlayerInput, type Vec3,
 } from "@sps/shared";
@@ -170,6 +171,17 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
     input.sprint = Math.abs(angleDiff(wantYaw, yaw)) < 0.3;
     // Show off: slide now and then while sprinting.
     input.crouch = bot.move.sprinting && rnd(11) < 0.01 ? true : bot.move.slide > 0;
+    // Grapple up onto something tall ahead now and then, or when stuck against a wall.
+    if (bot.tactical === "grapple" && bot.tacticalN > 0 && bot.move.grounded && !bot.move.hook && rnd(23) < 0.006) {
+      // Aim for the highest point the hook can bite: usually a ledge we can mantle from.
+      let best: { y: number; pitch: number } | null = null;
+      for (const pt of [0.35, 0.55, 0.75, 0.95, 1.15]) {
+        const at = grappleTarget(bot.move, yaw, pt, map.boxes);
+        // Far enough to build speed, so the hook carries us up and over the edge.
+        if (at && at.y > bot.move.pos.y + 2.5 && Math.hypot(at.x - bot.move.pos.x, at.z - bot.move.pos.z) > 3 && (!best || at.y > best.y)) best = { y: at.y, pitch: pt };
+      }
+      if (best) { input.tactical = true; pitch = best.pitch; }
+    }
   }
 
   // Unstick: jump/mantle when blocked, then pick a new goal.
