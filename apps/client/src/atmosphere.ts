@@ -28,7 +28,7 @@ export const ATMO: Record<MapId, Atmo> = {
 };
 
 /** Big inverted sphere with a vertical gradient and a soft sun glow. */
-function skyDome(a: Atmo): THREE.Mesh {
+function skyDome(a: Atmo, stars = 0): THREE.Mesh {
   const geo = new THREE.SphereGeometry(400, 32, 16);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -39,15 +39,22 @@ function skyDome(a: Atmo): THREE.Mesh {
       horizon: { value: new THREE.Color(a.horizon) },
       sun: { value: new THREE.Color(a.sun) },
       sunDir: { value: new THREE.Vector3(...a.sunDir).normalize() },
+      stars: { value: stars },
     },
     vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunDir; varying vec3 vDir;
+    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunDir; uniform float stars; varying vec3 vDir;
+      float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       void main() {
         float h = max(vDir.y, 0.0);
         vec3 c = mix(horizon, top, pow(h, 0.55));
         if (vDir.y < 0.0) c = horizon * 0.92;
         float s = max(dot(vDir, sunDir), 0.0);
         c += sun * (pow(s, 600.0) * 1.2 + pow(s, 12.0) * 0.25);
+        if (stars > 0.0 && vDir.y > 0.05) {
+          vec3 cell = floor(vDir * 160.0);
+          float n = hash(cell);
+          c += vec3(step(0.992, n) * stars * smoothstep(0.05, 0.3, vDir.y) * (0.5 + 0.5 * hash(cell + 7.0)));
+        }
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -58,10 +65,46 @@ function skyDome(a: Atmo): THREE.Mesh {
 }
 
 /** Silhouettes beyond the arena walls, so the map does not end in a void. */
-function skyline(map: GameMap, a: Atmo, detail: number): THREE.Group {
+/** A tiling grid of windows, some lit, painted once: buildings glow after dark without any lights. */
+function windowTexture(lit: number): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#000";
+  x.fillRect(0, 0, 64, 64);
+  let seed = 4242;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
+    if (rnd() > lit) continue;
+    const warm = rnd();
+    x.fillStyle = warm < 0.7 ? "#ffd38a" : warm < 0.9 ? "#fff2d0" : "#9fd0ff";
+    x.globalAlpha = 0.55 + rnd() * 0.45;
+    x.fillRect(col * 8 + 2, row * 8 + 2, 4, 5);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+
+/** Scale a box's UVs to its size, so window grids keep a steady spacing on every building. */
+function sizeUVs(geo: THREE.BufferGeometry, w: number, h: number): void {
+  const uv = geo.getAttribute("uv") as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 6.5, uv.getY(i) * h / 9);
+}
+
+function skyline(map: GameMap, a: Atmo, detail: number, tod: TimeOfDay = "default"): THREE.Group {
   const g = new THREE.Group();
   const col = new THREE.Color(a.horizon).lerp(new THREE.Color(a.top), 0.35).multiplyScalar(0.62);
+  const dark = tod !== "default";
   const mat = new THREE.MeshLambertMaterial({ color: col });
+  if (dark) {
+    mat.emissiveMap = windowTexture(tod === "night" ? 0.42 : 0.22);
+    mat.emissive = new THREE.Color(0xffffff);
+    mat.emissiveIntensity = tod === "night" ? 1.1 : 0.6;
+  }
+  const stackMat = new THREE.MeshLambertMaterial({ color: col });
   // Hills read as distant ranges: flat-shaded and close to the horizon colour.
   const hillMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(a.horizon).lerp(new THREE.Color(a.top), 0.4).multiplyScalar(0.72) });
   let seed = map.id.length * 977;
@@ -79,10 +122,12 @@ function skyline(map: GameMap, a: Atmo, detail: number): THREE.Group {
     } else {
       const tall = a.skyline === "city" ? 14 + rnd() * 46 : 6 + rnd() * 14;
       const w = 5 + rnd() * 9;
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, tall, w * (0.6 + rnd() * 0.8)), mat);
+      const box = new THREE.BoxGeometry(w, tall, w * (0.6 + rnd() * 0.8));
+      if (dark) sizeUVs(box, w, tall);
+      mesh = new THREE.Mesh(box, mat);
       mesh.position.y = tall / 2;
       if (a.skyline === "industrial" && rnd() < 0.25) {
-        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, tall + 14, 8), mat);
+        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, tall + 14, 8), stackMat);
         stack.position.set(w * 0.25, (tall + 14) / 2 - tall / 2, 0);
         mesh.add(stack);
       }
@@ -91,9 +136,20 @@ function skyline(map: GameMap, a: Atmo, detail: number): THREE.Group {
     mesh.position.z = Math.cos(ang) * r;
     mesh.rotation.y = rnd() * Math.PI;
     g.add(mesh);
+    // Red warning beacons on the tallest towers at night: emissive dots, no lights.
+    if (tod === "night" && a.skyline !== "hills" && mesh.geometry.type === "BoxGeometry") {
+      const top = (mesh.geometry as THREE.BoxGeometry).parameters.height;
+      if (top > 30) {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.6, 6, 4), beaconMat);
+        b.position.y = top / 2 + 0.6;
+        mesh.add(b);
+      }
+    }
   }
   return g;
 }
+
+const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3a2a, fog: false });
 
 /** Drifting dust, embers or light motes around the camera. */
 export class Particles {
@@ -146,8 +202,8 @@ export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: 
   const a = timeOfDay(ATMO[map.id], tod);
   scene.background = new THREE.Color(a.horizon);
   scene.fog = new THREE.Fog(a.horizon, a.fogNear, map.half * 4.5);
-  scene.add(skyDome(a));
-  const sky = skyline(map, a, q.detail);
+  scene.add(skyDome(a, tod === "night" ? 0.9 : tod === "dusk" ? 0.25 : 0));
+  const sky = skyline(map, a, q.detail, tod);
   mergeStatic(sky);
   scene.add(sky);
   scene.add(new THREE.HemisphereLight(new THREE.Color(a.top).lerp(new THREE.Color(0xffffff), 0.6), 0x40403a, a.hemi));
