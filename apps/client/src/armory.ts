@@ -71,6 +71,9 @@ export class GunPreview {
     this.vm.update(0, { ads: 1, bob: 0, speed: 0, reload: -1, sprinting: false, swapT: 0 });
     this.vm.root.position.set(0, 0, 0);
     this.vm.root.rotation.set(0, 0, 0);
+    // The render loop drives root.matrix by hand; measure from a clean matrix, not last frame's spin.
+    this.vm.root.matrix.identity();
+    this.vm.root.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(this.vm.root);
     const c = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3()).length();

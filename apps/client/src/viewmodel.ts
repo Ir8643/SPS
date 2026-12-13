@@ -12,8 +12,11 @@ export const SIGHTS: Record<WeaponId, SightKind> = {
   bulwark: "holo", grinder: "reddot",
   lantern: "scope", quill: "scope", longbow: "scope",
   breaker: "iron", mauler: "reddot",
-  hammer: "iron", spur: "iron", burnout: "iron", knife: "iron",
+  hammer: "iron", warden: "iron", spur: "iron", burnout: "iron", knife: "iron",
 };
+
+/** Guns with their own model instead of their class's. */
+const MODEL_BY_ID: Partial<Record<WeaponId, GunModelName>> = { warden: "Revolver" };
 
 const MODEL: Record<WeaponClass, GunModelName> = {
   ar: "AK", smg: "SMG", lmg: "ShortCannon", dmr: "Sniper_2", sniper: "Sniper", shotgun: "Shotgun",
@@ -140,7 +143,7 @@ export class ViewModel {
     const w = weapon(id);
     this.sight = SIGHTS[id];
     this.relief = EYE_RELIEF[this.sight];
-    const body = w.cls === "melee" ? null : gunModel(MODEL[w.cls]);
+    const body = w.cls === "melee" ? null : gunModel(MODEL_BY_ID[w.id] ?? MODEL[w.cls]);
     const content = new THREE.Group();
     let aim: THREE.Vector3;
     let muzzle: THREE.Vector3;
