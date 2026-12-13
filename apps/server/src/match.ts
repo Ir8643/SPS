@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
+  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -446,8 +446,9 @@ export class Match extends DurableObject<Env> {
       for (const input of batch) this.simulate(p, input, frozen);
 
       const maxHp = this.mode === "infected" && p.team === 1 ? INFECTED_HP : PLAYER.maxHealth;
-      if (p.alive && now - p.lastDamageAt > p.mods.regenDelay && p.hp < maxHp) {
-        p.hp = Math.min(maxHp, p.hp + p.mods.regenRate * TICK_SECONDS);
+      const pm = this.modsOf(p);
+      if (p.alive && now - p.lastDamageAt > pm.regenDelay && p.hp < maxHp) {
+        p.hp = Math.min(maxHp, p.hp + pm.regenRate * TICK_SECONDS);
       }
     }
 
@@ -474,9 +475,10 @@ export class Match extends DurableObject<Env> {
     p.ack = input.seq;
     const w = activeWeapon(p.weapon);
     const canMove = p.alive && !frozen;
+    const mods = this.modsOf(p);
     const stunned = p.stunUntil > this.now;
     p.move = stepMovement(p.move, input, TICK_SECONDS, {
-      boxes: this.map.boxes, speedMult: w.moveMult * p.mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1), ads: p.weapon.ads > 0.5, canMove,
+      boxes: this.map.boxes, speedMult: w.moveMult * mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1), ads: p.weapon.ads > 0.5, canMove,
     });
     if (canMove) {
       if (input.lethal && !p.prevLethal && p.lethalN > 0) { p.lethalN--; this.throwGear(p, input, p.lethal); }
@@ -484,7 +486,7 @@ export class Match extends DurableObject<Env> {
     }
     p.prevLethal = input.lethal;
     p.prevTactical = input.tactical;
-    const res = stepWeapon(p.weapon, input, TICK_SECONDS, p.move.sprinting, canMove && p.move.mantle < 0, p.mods);
+    const res = stepWeapon(p.weapon, input, TICK_SECONDS, p.move.sprinting, canMove && p.move.mantle < 0, mods);
     if (res.shots > 0) {
       p.protectedUntil = 0;
       for (const idx of res.shotIndices) this.fire(p, input, idx);
@@ -600,6 +602,7 @@ export class Match extends DurableObject<Env> {
     victim.alive = false;
     victim.deaths++;
     victim.streak = 0;
+    victim.overdriveUntil = 0;
     victim.respawnAt = this.now + (this.mode === "range" ? 1.2 : PLAYER.respawnTime);
     const trick = isTricking(by.move);
     this.events.push({ e: "kill", killer: by.id, victim: victim.id, weapon: wid, headshot: zone === "head", trick });
@@ -619,6 +622,7 @@ export class Match extends DurableObject<Env> {
     by.streak++;
     if (by.streak === STREAKS.pulse.kills) this.callPulse(by);
     if (by.streak === STREAKS.mortar.kills) this.callMortar(by);
+    if (by.streak === STREAKS.overdrive.kills) { by.overdriveUntil = this.now + STREAKS.overdrive.seconds; this.events.push({ e: "streak", by: by.id, kind: "overdrive" }); }
     if (by.mods.resupply) {
       const s = by.weapon.slot;
       by.weapon.ammo[s] = withAttachment(weapon(by.weapon.loadout[s] ?? by.weapon.loadout[0]), by.weapon.att?.[s]).mag;
@@ -753,6 +757,9 @@ export class Match extends DurableObject<Env> {
   }
 
   // ---------------------------------------------------------------- scorestreaks
+
+  /** Perks plus Overdrive while it runs. */
+  private modsOf(p: Player) { return (p.overdriveUntil ?? 0) > this.now && p.alive ? overdriveMods(p.mods) : p.mods; }
 
   private callPulse(by: Player) {
     this.pulses.push({ team: by.team, owner: by.id, until: this.now + STREAKS.pulse.seconds });
@@ -918,7 +925,7 @@ export class Match extends DurableObject<Env> {
         self: this.phase === "playing" || this.phase === "countdown"
           ? {
             move: p.move, weapon: p.weapon, respawnIn: p.alive ? 0 : Math.max(0, p.respawnAt - this.now), protectedFor: Math.max(0, p.protectedUntil - this.now),
-            stun: Math.max(0, p.stunUntil - this.now), lethal: { id: p.lethal, n: p.lethalN }, tactical: { id: p.tactical, n: p.tacticalN },
+            stun: Math.max(0, p.stunUntil - this.now), overdrive: Math.max(0, (p.overdriveUntil ?? 0) - this.now), lethal: { id: p.lethal, n: p.lethalN }, tactical: { id: p.tactical, n: p.tacticalN },
           }
           : null,
         events: events.some((e) => e.e === "mark" || e.e === "say") ? events.filter((e) => (e.e !== "mark" && e.e !== "say") || !this.teams || e.team === p.team) : events,

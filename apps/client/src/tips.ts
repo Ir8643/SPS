@@ -6,7 +6,7 @@ const KEYS = [
   "Sprint, then press C to slide. Jump out of a slide to keep your speed.",
   "Jump into a ledge to mantle up, or over low cover to vault it.",
   "Right mouse to aim. G throws your lethal, Q your tactical.",
-  "Chain kills for scorestreaks: Pulse Scan at 4, Mortar Barrage at 7.",
+  "Chain kills for scorestreaks: Pulse Scan at 4, Mortar Barrage at 7, Overdrive at 10.",
   "Press Z or middle mouse to ping a spot or an enemy for your team. T opens quick chat.",
   "Press I to inspect your gun. Change keys any time in Controls.",
 ];
@@ -15,7 +15,7 @@ const TOUCHES = [
   "Hold SLIDE while sprinting to slide. JUMP into ledges to mantle up.",
   "AIM toggles sights. The FIRE button also works as a look pad.",
   "NADE throws your lethal, TAC your tactical. Badges show how many are left.",
-  "Chain kills for scorestreaks: Pulse Scan at 4, Mortar Barrage at 7.",
+  "Chain kills for scorestreaks: Pulse Scan at 4, Mortar Barrage at 7, Overdrive at 10.",
 ];
 
 const KEY = "sps.tips";

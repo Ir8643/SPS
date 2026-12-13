@@ -2,7 +2,7 @@ import * as THREE from "three";
 import {
   MAPS, MODES, PLAYER, QUICK_CHAT, TICK_RATE, TICK_SECONDS,
   activeWeapon, cloneMove, cloneWeapon, emptyInput, eyeHeight, lookDir, newMoveState, newWeaponState,
-  playerHeight, rayWorld, sourceName, GEAR, WEAPONS, STREAKS, nextStreak, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
+  playerHeight, rayWorld, sourceName, GEAR, WEAPONS, STREAKS, nextStreak, overdriveMods, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
 } from "@sps/shared";
@@ -375,6 +375,9 @@ export class Game {
       this.onPause();
     }
   }
+  private overdrive = 0;
+  /** Perk modifiers, plus Overdrive while it runs; must match the server for prediction. */
+  private liveMods(): PerkMods { return this.overdrive > 0 ? overdriveMods(this.mods) : this.mods; }
   applySettings(s: Settings) { this.settings = s; this.keymap.set(s.keys ?? {}); this.sfx.volume = s.volume; this.mods = perkMods(validPerks(s.perks)); }
   setFakeLag(ms: number) { this.conn.fakeLagMs = ms; this.conn.fakeJitterMs = ms > 0 ? ms * 0.1 : 0; }
 
@@ -446,6 +449,9 @@ export class Game {
     this.world = m.world;
     if (m.self) {
       this.stun = m.self.stun;
+      const od = m.self.overdrive ?? 0;
+      if ((od > 0) !== (this.overdrive > 0)) this.hud.root.classList.toggle("overdrive", od > 0);
+      this.overdrive = od;
       this.gearSelf = { lethal: m.self.lethal, tactical: m.self.tactical };
       const wasAlive = this.alive;
       this.alive = m.self.respawnIn <= 0 && (me?.alive ?? false);
@@ -457,7 +463,7 @@ export class Game {
       for (const input of this.pending) {
         const ctx = this.moveCtx(ws);
         mv = stepMovement(mv, input, TICK_SECONDS, ctx);
-        stepWeapon(ws, input, TICK_SECONDS, mv.sprinting, ctx.canMove && mv.mantle < 0, this.mods);
+        stepWeapon(ws, input, TICK_SECONDS, mv.sprinting, ctx.canMove && mv.mantle < 0, this.liveMods());
       }
       const after = new THREE.Vector3(mv.pos.x, mv.pos.y, mv.pos.z);
       const err = before.distanceTo(after);
@@ -488,7 +494,7 @@ export class Game {
   private moveCtx(ws: WeaponState) {
     return {
       boxes: this.map.boxes,
-      speedMult: activeWeapon(ws).moveMult * this.mods.speedMult * (this.stun > 0 ? 0.55 : 1),
+      speedMult: activeWeapon(ws).moveMult * this.liveMods().speedMult * (this.stun > 0 ? 0.55 : 1) * (this.mode === "infected" && this.teamOf(this.myId) === 1 ? 1.08 : 1),
       ads: ws.ads > 0.5,
       canMove: this.alive && this.phase === "playing",
     };
@@ -889,7 +895,7 @@ export class Game {
     const fallSpeed = -this.move.vel.y;
     this.move = stepMovement(this.move, input, TICK_SECONDS, ctx);
     const reloadingBefore = this.weapon.reload > 0;
-    const res = stepWeapon(this.weapon, input, TICK_SECONDS, this.move.sprinting, ctx.canMove && this.move.mantle < 0, this.mods);
+    const res = stepWeapon(this.weapon, input, TICK_SECONDS, this.move.sprinting, ctx.canMove && this.move.mantle < 0, this.liveMods());
     if (!reloadingBefore && this.weapon.reload > 0) this.reloadTotal = this.weapon.reload + TICK_SECONDS;
     if (!wasGrounded && this.move.grounded && fallSpeed > 3) {
       const impact = Math.min(1, (fallSpeed - 3) / 9);

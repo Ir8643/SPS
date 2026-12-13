@@ -106,6 +106,8 @@ export interface SelfState {
   protectedFor: number;
   /** Seconds of stun left. */
   stun: number;
+  /** Seconds of Overdrive left. */
+  overdrive?: number;
   lethal: GearCount;
   tactical: GearCount;
 }
