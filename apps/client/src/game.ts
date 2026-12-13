@@ -910,6 +910,33 @@ export class Game {
     this.conn.send({ t: "pickup" });
   }
 
+  private nadeEl = document.getElementById("nade-warn");
+  private nadeHtml = "";
+  /**
+   * Live explosives within their blast radius: a red icon around the crosshair points at each,
+   * nearer to the centre the closer it is. Your own team's count too (except in modes without teams).
+   */
+  private updateNadeWarning() {
+    if (!this.nadeEl) return;
+    const out: string[] = [];
+    if (this.alive && this.phase === "playing") {
+      for (const g of this.world?.gear ?? []) {
+        const def = GEAR[g.g];
+        if (!def.blast || (def.trap && !g.armed)) continue;
+        const dx = g.p[0] - this.move.pos.x, dz = g.p[2] - this.move.pos.z, dy = g.p[1] - this.move.pos.y;
+        const d = Math.hypot(dx, dy, dz);
+        if (d > def.blast.radius + 1) continue;
+        // Angle on screen: 0 = straight ahead, clockwise.
+        const fwd = -dx * Math.sin(this.yaw) - dz * Math.cos(this.yaw), right = dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw);
+        const a = Math.atan2(right, fwd);
+        const r = 70 + (d / (def.blast.radius + 1)) * 60;
+        out.push(`<i style="transform:translate(${(Math.sin(a) * r).toFixed(0)}px,${(-Math.cos(a) * r).toFixed(0)}px)"><b style="transform:rotate(${a.toFixed(2)}rad)"></b>!</i>`);
+      }
+    }
+    const html = out.slice(0, 4).join("");
+    if (html !== this.nadeHtml) { this.nadeHtml = html; this.nadeEl.innerHTML = html; }
+  }
+
   private nextBeep = 0;
   /** The charge beeps faster as the fuse runs down; you hear it within 40 m. */
   private beepCharge() {
@@ -1368,6 +1395,7 @@ export class Game {
       this.hud.zone(`<b>STRONGHOLDS</b> ${chips} &middot; +${mine}/s vs +${theirs}/s`, "");
     } else if (!this.course) this.hud.zone("", "");
     this.updateUsePrompt();
+    this.updateNadeWarning();
     this.ownFootsteps(dt);
     const next = this.mode === "oneshot" || this.mode === "parkour" ? null : nextStreak(this.streak);
     this.hud.streak(next ? `${next.name} ${this.streak}/${next.kills}` : "");
