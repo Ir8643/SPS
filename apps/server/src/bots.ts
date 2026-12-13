@@ -1,5 +1,5 @@
 import {
-  MAPS, PLAYER, TICK_SECONDS, emptyInput, eyeHeight, forwardXZ, hash01, lineOfSight, smokeBlocks, type SmokeCloud,
+  MAPS, PLAYER, TICK_SECONDS, ZIP, jumpVelocity, emptyInput, eyeHeight, forwardXZ, hash01, lineOfSight, smokeBlocks, type SmokeCloud,
   type BotSkill, type GameMap, type PlayerInput, type Vec3,
 } from "@sps/shared";
 import type { Player } from "./player.ts";
@@ -19,6 +19,12 @@ export interface BotBrain {
   strafeTicks: number;
   fireHeld: boolean;
   seed: number;
+  /** Walking to a launch pad (goal is the pad itself). */
+  padGoal?: boolean;
+  /** Just landed from a pad: look for a zipline on this roof. */
+  wantZip?: boolean;
+  /** Walking to a zipline end; ride toward `zipTo`. */
+  zipTo?: Vec3 | null;
 }
 
 export function newBrain(seed: number): BotBrain {
@@ -111,14 +117,47 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
     brain.goal = { ...tp };
   } else {
     brain.targetId = null;
+    const pos = bot.move.pos;
+    // Thrown by a pad: forget the pad and look for a zipline once we land.
+    if (!bot.move.grounded && bot.move.vel.y > jumpVelocity() * 1.3 && bot.move.zip < 0) { brain.goal = null; brain.padGoal = false; brain.wantZip = true; }
+    if (bot.move.zip >= 0) { brain.goal = null; brain.zipTo = null; }
+    if (bot.move.grounded && brain.wantZip) {
+      brain.wantZip = false;
+      for (const z of map.zips ?? []) {
+        for (const [end, other] of [[z.a, z.b], [z.b, z.a]] as const) {
+          const under = end.y - ZIP.hang - pos.y;
+          if (under > 0.8 && under < 2.6 && Math.hypot(end.x - pos.x, end.z - pos.z) < 12 && rnd(18) < 0.85) {
+            brain.goal = { x: end.x, y: pos.y, z: end.z };
+            brain.zipTo = { ...other };
+          }
+        }
+      }
+    }
+    // At a zipline end: face along it and jump into the cable.
+    if (brain.zipTo && brain.goal && Math.hypot(brain.goal.x - pos.x, brain.goal.z - pos.z) < 0.9) {
+      yaw = Math.atan2(-(brain.zipTo.x - pos.x), -(brain.zipTo.z - pos.z));
+      input.jump = bot.move.grounded;
+      input.yaw = yaw;
+      input.pitch = 0;
+      return input;
+    }
+    const reach = brain.zipTo ? 0.3 : brain.padGoal ? 0.2 : 2;
     // Roam toward the nearest enemy, or a random spawn.
-    if (!brain.goal || Math.hypot(brain.goal.x - bot.move.pos.x, brain.goal.z - bot.move.pos.z) < 2 || rnd(7) < 0.004) {
+    if (!brain.goal || Math.hypot(brain.goal.x - pos.x, brain.goal.z - pos.z) < reach || rnd(7) < 0.004) {
+      brain.padGoal = false;
+      brain.zipTo = null;
       const enemies = all.filter((p) => p !== bot && p.alive && (!teams || p.team !== bot.team));
       const pick = enemies[Math.floor(rnd(8) * enemies.length)];
       const spawns = map.spawns.flat();
       brain.goal = pick && rnd(9) < 0.7 ? { ...pick.move.pos } : { ...(spawns[Math.floor(rnd(10) * spawns.length)] ?? { x: 0, y: 0, z: 0 }) };
       // Objective modes: most of the time, play the zone.
       if (objective && rnd(15) < 0.8) brain.goal = { x: objective.x + (rnd(16) - 0.5) * 4, y: 0, z: objective.z + (rnd(17) - 0.5) * 4 };
+      // Sometimes take a launch pad up to high ground instead.
+      const pads = map.pads ?? [];
+      if (pads.length && rnd(19) < 0.3) {
+        const near = [...pads].sort((a, b) => Math.hypot(a.at.x - pos.x, a.at.z - pos.z) - Math.hypot(b.at.x - pos.x, b.at.z - pos.z))[0]!;
+        if (Math.abs(near.at.y - pos.y) < 0.5 && Math.hypot(near.at.x - pos.x, near.at.z - pos.z) < 25) { brain.goal = { ...near.at }; brain.padGoal = true; }
+      }
     }
     const dx = brain.goal.x - bot.move.pos.x, dz = brain.goal.z - bot.move.pos.z;
     const wantYaw = Math.atan2(-dx, -dz);

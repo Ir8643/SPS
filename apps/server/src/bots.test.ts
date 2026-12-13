@@ -10,3 +10,30 @@ describe("bot difficulty", () => {
     expect(SKILL.hard.sight).toBeGreaterThan(SKILL.easy.sight);
   });
 });
+
+describe("bot traversal", () => {
+  it("on Highwire, a roaming bot takes a launch pad up and rides a zipline", async () => {
+    const { MAPS, TICK_SECONDS, newMoveState, stepMovement } = await import("@sps/shared");
+    const { botThink, newBrain } = await import("./bots.ts");
+    const { newPlayer } = await import("./player.ts");
+    const map = MAPS.highwire;
+    let best = { high: 0, zip: false };
+    // A few seeds: bots pick pads at random, so check that some do.
+    for (let seed = 1; seed <= 6 && !(best.high >= 7 && best.zip); seed++) {
+      const bot = newPlayer("b" + seed, "Bot", 0, null, newBrain(seed), 0);
+      bot.alive = true;
+      bot.move = newMoveState({ ...map.spawns[0]![seed % 6]! });
+      const ctx = { boxes: map.boxes, pads: map.pads, zips: map.zips, speedMult: 1, ads: false, canMove: true };
+      for (let t = 0; t < 60 * 90; t++) {
+        const input = botThink(bot, bot.bot!, [bot], map, t, true);
+        bot.lastInput = input;
+        bot.move = stepMovement(bot.move, input, TICK_SECONDS, ctx);
+        if (bot.move.pos.y >= 6.9 && bot.move.grounded) best.high = 7;
+        if (bot.move.zip >= 0) best.zip = true;
+        if (best.high >= 7 && best.zip) break;
+      }
+    }
+    expect(best.high).toBeGreaterThanOrEqual(7);
+    expect(best.zip).toBe(true);
+  });
+});
