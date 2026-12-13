@@ -532,6 +532,11 @@ export class Game {
     const eye = this.eyePos();
     switch (e.e) {
       case "shot":
+        if (e.src === "sentry") {
+          this.tracer(e.from, e.to, 0x9be8ff);
+          this.sfx.shot("smg", Math.hypot(e.from.x - eye.x, e.from.z - eye.z), this.pan(e.from));
+          break;
+        }
         if (e.by === this.myId) return;
         this.avatars.get(e.by)?.fire();
         this.tracer(e.from, e.to, 0xffe08a);

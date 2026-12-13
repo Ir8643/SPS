@@ -2,7 +2,7 @@
 export type Line =
   | "start" | "lead" | "lost" | "double" | "triple" | "multi" | "streak3" | "streak5" | "streak7"
   | "headshot" | "lastkill" | "win" | "lose" | "draw" | "revenge" | "firstblood"
-  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "overdriveFriendly" | "overdriveEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost"
+  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "overdriveFriendly" | "overdriveEnemy" | "sentryFriendly" | "sentryEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost"
   | "roundWon" | "roundLost" | "roundDraw" | "lastAlive";
 
 const TEXT: Record<Line, string[]> = {
@@ -27,6 +27,8 @@ const TEXT: Record<Line, string[]> = {
   mortarFriendly: ["Mortars inbound on hostiles."],
   mortarEnemy: ["Incoming mortars! Get clear!"],
   overdriveFriendly: ["Overdrive engaged. Go."],
+  sentryFriendly: ["Sentry deployed. It has our back."],
+  sentryEnemy: ["Enemy sentry up. Use explosives."],
   overdriveEnemy: ["Enemy in overdrive. Careful."],
   zoneMoved: ["Zone is moving. Reposition."],
   zoneOurs: ["Zone secured."],

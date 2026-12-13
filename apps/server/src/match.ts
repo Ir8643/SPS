@@ -1,8 +1,9 @@
+import { aimSentry, type Sentry } from "./sentry.ts";
 import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, maxHealthFor, PRIMARY_IDS,
+  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -341,6 +342,8 @@ export class Match extends DurableObject<Env> {
 
   private pulses: Array<{ team: number; owner: string; until: number }> = [];
   private mortars: Array<{ at: Vec3; time: number; owner: Player }> = [];
+  private sentries: Sentry[] = [];
+  private sentrySeq = 0;
 
   private zonePoints: Array<{ x: number; z: number }> = [];
   private zoneIdx = 0;
@@ -356,6 +359,7 @@ export class Match extends DurableObject<Env> {
     this.zoneOwnerNow = -1;
     this.pulses = [];
     this.mortars = [];
+    this.sentries = [];
     this.projectiles = [];
     this.cores = [];
     this.smokes = [];
@@ -587,6 +591,10 @@ export class Match extends DurableObject<Env> {
 
   private explode(p: Player, at: Vec3, radius: number, maxDmg: number, wid: KillSource) {
     this.events.push({ e: "boom", at, size: radius / 4 });
+    // Explosions wreck enemy sentries (and your own).
+    const before = this.sentries.length;
+    this.sentries = this.sentries.filter((s) => !(dist({ x: s.pos.x, y: s.pos.y + 0.6, z: s.pos.z }, at) < radius * 0.8 && (s.ownerId === p.id || !this.teams || s.team !== p.team)));
+    if (this.sentries.length < before) this.events.push({ e: "msg", text: `${p.name} destroyed a Sentry` });
     // Chain reactions.
     this.barrels.forEach((b, i) => { if (dist(b.center, at) < radius * 0.8) this.shootBarrel(p, b.center, BARREL.hp); void i; });
     for (const v of this.players.values()) {
@@ -663,6 +671,7 @@ export class Match extends DurableObject<Env> {
     by.kills++;
     by.streak++;
     if (by.streak === STREAKS.pulse.kills) this.callPulse(by);
+    if (by.streak === STREAKS.sentry.kills) this.callSentry(by);
     if (by.streak === STREAKS.mortar.kills) this.callMortar(by);
     if (by.streak === STREAKS.overdrive.kills) { by.overdriveUntil = this.now + STREAKS.overdrive.seconds; this.events.push({ e: "streak", by: by.id, kind: "overdrive" }); }
     if (by.mods.resupply) {
@@ -887,6 +896,47 @@ export class Match extends DurableObject<Env> {
     this.events.push({ e: "streak", by: by.id, kind: "pulse" });
   }
 
+  /** Drop a turret just in front of the caller, or at their feet if that spot is blocked. */
+  private callSentry(by: Player) {
+    this.events.push({ e: "streak", by: by.id, kind: "sentry" });
+    const f = lookDir(by.lastInput.yaw, 0);
+    const base = { x: by.move.pos.x, y: by.move.pos.y, z: by.move.pos.z };
+    const ahead = { x: base.x + f.x * 1.2, y: base.y, z: base.z + f.z * 1.2 };
+    // Called mid-air: drop it onto whatever is below.
+    if (!by.move.grounded) base.y = this.floorBelow(base);
+    ahead.y = base.y;
+    const clear = !collidesAny(playerAabb({ ...ahead, y: ahead.y + 0.05 }, 0.35, 1.2), this.map.boxes) && onGround(ahead, 0.35, this.map.boxes);
+    this.sentries.push({ id: ++this.sentrySeq, pos: clear ? ahead : base, yaw: by.lastInput.yaw, team: by.team, ownerId: by.id, until: this.now + STREAKS.sentry.seconds, nextShot: 0 });
+  }
+
+  /** Height of the highest surface under a point (the ground is 0). */
+  private floorBelow(p: Vec3): number {
+    let y = 0;
+    for (const b of this.map.boxes) {
+      if (p.x >= b.min.x && p.x <= b.max.x && p.z >= b.min.z && p.z <= b.max.z && b.max.y <= p.y + 0.1 && b.max.y > y) y = b.max.y;
+    }
+    return y;
+  }
+
+  /** Turrets turn toward the nearest enemy they can see and fire in short, slightly inaccurate bursts. */
+  private stepSentries() {
+    const def = STREAKS.sentry;
+    this.sentries = this.sentries.filter((s) => s.until > this.now && this.players.has(s.ownerId));
+    const targets = [...this.players.values()].map((p) => ({ id: p.id, team: p.team, pos: p.move.pos, alive: p.alive, p }));
+    for (const s of this.sentries) {
+      const owner = this.players.get(s.ownerId)!;
+      const head = { x: s.pos.x, y: s.pos.y + def.height, z: s.pos.z };
+      const aim = aimSentry(s, targets, this.teams, this.map.boxes, this.smokes);
+      if (!aim || !aim.fire || this.now < s.nextShot || aim.target.p.protectedUntil > this.now) continue;
+      const target = aim.target.p, best = aim.d, tp = target.move.pos;
+      s.nextShot = this.now + 60 / def.rpm;
+      const hit = Math.random() < Math.max(0.3, 0.95 - best / def.range * 0.6);
+      const to = { x: tp.x + (hit ? 0 : (Math.random() - 0.5) * 1.6), y: tp.y + 1.1 + (hit ? 0 : (Math.random() - 0.3) * 1.2), z: tp.z + (hit ? 0 : (Math.random() - 0.5) * 1.6) };
+      this.events.push({ e: "shot", by: s.ownerId, from: head, to, weapon: "spur", src: "sentry" });
+      if (hit) this.damage(owner, target, def.damage, "chest", "sentry");
+    }
+  }
+
   private callMortar(by: Player) {
     this.events.push({ e: "streak", by: by.id, kind: "mortar" });
     const m = STREAKS.mortar;
@@ -919,6 +969,7 @@ export class Match extends DurableObject<Env> {
     if (this.zonePoints.length && !frozen) this.stepZone();
     if (this.mode === "harvest" && !frozen) this.stepCores();
     if (this.mode === "infected") this.stepInfected(frozen);
+    if (this.sentries.length && !frozen) this.stepSentries();
     if (this.mode === "elimination" && !frozen) this.stepElimination();
     if (this.mortars.length) {
       const due = this.mortars.filter((m) => m.time <= now);
@@ -1002,6 +1053,7 @@ export class Match extends DurableObject<Env> {
       zone: this.zonePoints.length ? this.zone() : undefined,
       cores: this.mode === "harvest" ? this.cores.map((c) => ({ id: c.id, p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], team: c.team })) : undefined,
       pulses: this.pulses.map((p) => ({ team: p.team, owner: p.owner, left: r(p.until - this.now) })),
+      sentries: this.sentries.length ? this.sentries.map((s) => ({ id: s.id, p: [r(s.pos.x), r(s.pos.y), r(s.pos.z)] as [number, number, number], yaw: r(s.yaw), team: s.team, owner: s.ownerId, left: r(s.until - this.now) })) : undefined,
     };
   }
 
