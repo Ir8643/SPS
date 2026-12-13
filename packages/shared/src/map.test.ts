@@ -45,10 +45,13 @@ describe("launch pads", () => {
         let s = newMoveState({ ...p.at });
         let launched = false;
         for (let t = 0; t < 400; t++) {
-          s = stepMovement(s, emptyInput(t), TICK_SECONDS, ctx);
+          // Holding sprint-forward along the arc must not carry you past the landing.
+          const yaw = Math.atan2(-(p.to.x - p.at.x), -(p.to.z - p.at.z));
+          s = stepMovement(s, { ...emptyInput(t), forward: launched ? 1 : 0, sprint: launched, yaw }, TICK_SECONDS, ctx);
           if (!s.grounded) launched = true;
           if (launched && s.grounded) break;
         }
+        expect(collidesAny(playerAabb({ ...p.at, y: p.at.y + 0.05 }, PLAYER.radius, PLAYER.height), map.boxes), "pad sits in the open").toBe(false);
         expect(launched).toBe(true);
         expect(s.pos.y).toBeCloseTo(p.to.y, 1);
         expect(Math.hypot(s.pos.x - p.to.x, s.pos.z - p.to.z)).toBeLessThan(1.2);

@@ -70,6 +70,8 @@ export interface MoveState {
   zipDir: number;
   /** Seconds before another zipline can be grabbed. */
   zipCd: number;
+  /** In a launch pad's arc: no air control, so everyone lands where the pad aims. */
+  padFlight?: boolean;
 }
 
 const NO_VAULT = -1e6;
@@ -361,7 +363,8 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
       s.vel.z *= scale;
     }
   }
-  if (hasWish && s.slide <= 0) {
+  if (s.grounded || s.zip >= 0) s.padFlight = false;
+  if (hasWish && s.slide <= 0 && !s.padFlight) {
     const accel = s.grounded ? MOVE.groundAccel : MOVE.airAccel;
     const current = s.vel.x * wishX + s.vel.z * wishZ;
     const add = Math.min(Math.max(maxSpeed * Math.min(wishLen, 1) - current, 0), accel * maxSpeed * dt);
@@ -384,6 +387,7 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
       if (dx * dx + dz * dz > p.r * p.r) continue;
       s.vel = { ...p.boost };
       s.grounded = false;
+      s.padFlight = true;
       s.slide = 0;
       s.trick = 0;
       s.wallBounced = false;
@@ -412,6 +416,7 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
         s.vel.z += n.z * MOVE.wallBouncePush;
         s.wallBounced = true;
         s.trick = 0;
+        s.padFlight = false;
       }
     }
   }

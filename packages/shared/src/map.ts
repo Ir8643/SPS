@@ -223,6 +223,11 @@ const TOON = "Toon Shooter Game Kit by Quaternius (CC0)";
 const outpost = propMap({
   id: "outpost", name: "Outpost", half: 30, sky: 0xcfd8dc, ground: 0x7a6a50, credit: TOON,
   boxes: perimeter(30, 5, C_DARK),
+  pads: [
+    // Up onto the water tank by each team's right flank.
+    pad({ x: 18, y: 0, z: -19.5 }, { x: 23, y: 4.34, z: -16.6 }),
+    pad({ x: -18, y: 0, z: 19.5 }, { x: -23, y: 4.34, z: 16.6 }),
+  ],
   zones: [
     { kind: "shock", min: { x: -13.5, z: 5 }, max: { x: -10.5, z: 8 }, dps: 70 },
     { kind: "shock", min: { x: 10.5, z: -8 }, max: { x: 13.5, z: -5 }, dps: 70 },
@@ -297,6 +302,15 @@ const downtown = propMap({
 const scrapyard = propMap({
   id: "scrapyard", name: "Scrapyard", half: 28, sky: 0xd9c7a7, ground: 0x6b5f4b, credit: TOON,
   boxes: perimeter(28, 5, C_DARK),
+  pads: [
+    // Up onto the stacked containers in each corner.
+    pad({ x: 16, y: 0, z: -19 }, { x: 22, y: 5.42, z: -22 }),
+    pad({ x: -16, y: 0, z: 19 }, { x: -22, y: 5.42, z: 22 }),
+  ],
+  zips: [
+    // Corner stack to corner stack, right over the burning wreck in the middle.
+    { a: { x: 21.5, y: 7.4, z: -21.5 }, b: { x: -21.5, y: 7.4, z: 21.5 } },
+  ],
   zones: [{ kind: "fire", min: { x: -1.4, z: -1.4 }, max: { x: 1.4, z: 1.4 }, dps: 60 }],
   spawns: [
     [{ x: -6, y: 0, z: -25 }, { x: 0, y: 0, z: -25 }, { x: 6, y: 0, z: -25 }, { x: -16, y: 0, z: -25 }, { x: 16, y: 0, z: -25 }, { x: 0, y: 0, z: -23 }],
