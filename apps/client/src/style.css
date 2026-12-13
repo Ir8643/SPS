@@ -341,3 +341,4 @@ body.nogear #gear { display: none !important; }
 .modetable table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .modetable th, .modetable td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
 .modetable th { color: var(--muted); font-weight: 600; }
+#zone-status .hint { font-weight: 400; font-size: 12px; color: #fde68a; margin-top: 3px; letter-spacing: 0; white-space: normal; max-width: 70vw; }

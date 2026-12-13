@@ -116,6 +116,8 @@ $("quick").onclick = async () => {
 $("browse").onclick = () => { show("browser"); void renderBrowser(); browserTimer = window.setInterval(() => void renderBrowser(), 5000); };
 $("browser-back").onclick = () => show("menu");
 $("browser-host").onclick = () => { pendingListed = true; void joinMatch(randomCode(), false); };
+// A solo Parkour run with a how-to line for every ring.
+$("learn").onclick = () => { pendingListed = false; pendingBots = 1; pendingMode = "parkour"; void joinMatch(randomCode(), true); };
 $("range").onclick = () => { pendingListed = false; pendingBots = 4; pendingMode = "range"; void joinMatch(randomCode(), true); };
 $("create").onclick = () => { pendingListed = false; void joinMatch(randomCode(), false); };
 
