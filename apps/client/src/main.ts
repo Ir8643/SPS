@@ -3,7 +3,7 @@ import {
   PERKS, PERK_TIERS, validPerks, type PerkId,
   GEAR, LETHAL_IDS, TACTICAL_IDS, type GearId, type LethalId, type TacticalId,
   MAPS, MAP_IDS, MODES, MODE_IDS, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
-  sourceName, type KillSource, type LobbyState, type TimeOfDay, type MatchResult, type ServerMessage, type WeaponId,
+  sourceName, type KillSource, type LobbyState, type TimeOfDay, type BotSkill, type MatchResult, type ServerMessage, type WeaponId,
 } from "@sps/shared";
 import { Sfx } from "./audio.ts";
 import { Music } from "./music.ts";
@@ -276,7 +276,9 @@ function updateLobby(l: LobbyState) {
   for (const el of document.querySelectorAll<HTMLElement>(".host-only")) el.hidden = !host;
   const modeSel = $<HTMLSelectElement>("mode"), mapSel = $<HTMLSelectElement>("map");
   const todSel = $<HTMLSelectElement>("tod");
-  modeSel.disabled = mapSel.disabled = todSel.disabled = !host;
+  const skillSel = $<HTMLSelectElement>("bot-skill");
+  modeSel.disabled = mapSel.disabled = todSel.disabled = skillSel.disabled = !host;
+  skillSel.value = l.bots ?? "normal";
   modeSel.value = l.mode;
   mapSel.value = l.map;
   todSel.value = l.tod ?? "default";
@@ -306,6 +308,7 @@ void loadAssets();
 $<HTMLSelectElement>("mode").innerHTML = MODE_IDS.map((id) => `<option value="${id}">${MODES[id].name}</option>`).join("");
 $<HTMLSelectElement>("map").innerHTML = MAP_IDS.map((id) => `<option value="${id}">${MAPS[id].name}</option>`).join("");
 $<HTMLSelectElement>("mode").onchange = (e) => conn?.send({ t: "config", mode: (e.target as HTMLSelectElement).value as LobbyState["mode"] });
+$<HTMLSelectElement>("bot-skill").onchange = (e) => conn?.send({ t: "config", bots: (e.target as HTMLSelectElement).value as BotSkill });
 $<HTMLSelectElement>("tod").onchange = (e) => conn?.send({ t: "config", tod: (e.target as HTMLSelectElement).value as TimeOfDay });
 $<HTMLSelectElement>("map").onchange = (e) => conn?.send({ t: "config", map: (e.target as HTMLSelectElement).value as LobbyState["map"] });
 $("switch-team").onclick = () => { const me = lobby?.players.find((p) => p.id === myId); if (me) conn?.send({ t: "team", team: 1 - me.team }); };
