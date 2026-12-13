@@ -336,6 +336,8 @@ export class Match extends DurableObject<Env> {
           const prim = PRIMARY_IDS[(this.botCount * 5) % PRIMARY_IDS.length] ?? "vanta";
           bot.card = ["rookie", "tide", "blade", "demo", "marksman"][this.botCount % 5]!;
           bot.loadout = [prim === "longbow" || prim === "quill" ? "vanta" : prim, "hammer"];
+          // Every third bot carries a grapple hook.
+          if (this.botCount % 3 === 0) bot.tactical = "grapple";
           bot.slot = this.freeSlot();
           this.players.set(id, bot);
           if (this.phase === "playing") { if (this.mode === "oneshot") bot.level = 1; this.equip(bot); this.spawn(bot); }
