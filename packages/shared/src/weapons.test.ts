@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  TICK_SECONDS, WEAPONS, closeTtk, emptyInput, newWeaponState, stepWeapon, traceShot, weapon,
+  PLAYER, TICK_SECONDS, WEAPONS, closeTtk, emptyInput, newWeaponState, stepWeapon, traceShot, weapon,
   type WeaponId,
 } from "./index.ts";
 
@@ -10,7 +10,7 @@ describe("roster", () => {
     for (const [id, ms] of Object.entries(expected)) expect(Math.round(closeTtk(weapon(id as WeaponId)))).toBe(ms);
   });
   it("has 18 guns plus the knife", () => {
-    expect(Object.keys(WEAPONS).length).toBe(19);
+    expect(Object.keys(WEAPONS).length).toBe(20);
   });
 });
 
@@ -69,5 +69,14 @@ describe("Warden .357", () => {
     expect(w.damage[0] * 2).toBeLessThan(150);
     expect(w.damage[0] * 3).toBeGreaterThanOrEqual(150);
     expect(w.damage[0] * w.headMult * 2).toBeGreaterThanOrEqual(150);
+  });
+});
+
+describe("Sable 14", () => {
+  it("kills in four body shots up close and kicks less than the Lantern", () => {
+    const s = weapon("sable"), l = weapon("lantern");
+    expect(Math.ceil(PLAYER.maxHealth / s.damage[0])).toBe(4);
+    expect(s.kick).toBeLessThan(l.kick);
+    expect(s.rpm).toBeGreaterThan(l.rpm);
   });
 });
