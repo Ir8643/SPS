@@ -807,7 +807,7 @@ export class Game {
     const myTeam = this.teamOf(this.myId);
     const pulse = (this.world?.pulses ?? []).some((p) => (MODES[this.mode].teams ? p.team === myTeam : p.owner === this.myId));
     const zone = this.world?.zone ?? null;
-    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone);
+    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone, this.world?.cores ?? []);
     if (zone) {
       const inZone = Math.hypot(this.move.pos.x - zone.x, this.move.pos.z - zone.z) < zone.r;
       const state = zone.owner === 2 ? "Contested" : zone.owner === -1 ? "Neutral" : zone.owner === myTeam ? "Held by your team" : "Enemy holds it";

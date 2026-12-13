@@ -38,7 +38,7 @@ export class Radar {
     }
   }
 
-  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false, zone: { x: number; z: number; r: number; owner: number } | null = null) {
+  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false, zone: { x: number; z: number; r: number; owner: number } | null = null, cores: Array<{ p: [number, number, number]; team: number }> = []) {
     const c = this.ctx, S = SIZE * devicePixelRatio, k = this.scale;
     c.clearRect(0, 0, S, S);
     c.save();
@@ -68,6 +68,12 @@ export class Radar {
       c.fillStyle = c.strokeStyle;
       c.fill();
       c.globalAlpha = 1;
+    }
+    // Harvest cores as small diamonds.
+    for (const core of cores) {
+      const x = (core.p[0] + this.map.half) * k + 2, y = (core.p[2] + this.map.half) * k + 2, r = 3.5 * devicePixelRatio;
+      c.fillStyle = core.team === myTeam ? "#93c5fd" : PAL.enemy;
+      c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fill();
     }
     for (const p of players) {
       if (p.id === myId || !p.alive) continue;
