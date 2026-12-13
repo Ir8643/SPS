@@ -283,3 +283,11 @@ body:not(.touch) .touch-only { display: none; } body.touch .mouse-only { display
 #tip { position: absolute; left: 50%; bottom: calc(18% + var(--sb)); transform: translate(-50%, 10px); max-width: min(560px, 80vw); padding: 10px 16px; border-radius: 10px; background: rgba(10, 14, 20, 0.78); border: 1px solid #f9731688; color: #f1f5f9; font-size: 14px; text-align: center; opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
 #tip.on { opacity: 1; transform: translate(-50%, 0); }
 body.touch #tip { bottom: auto; top: calc(70px + var(--st)); font-size: 12px; }
+
+/* Team pings */
+#dmgnums .mark { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11px; font-weight: 800; color: #fde047; text-shadow: 0 1px 3px #000; }
+#dmgnums .mark i { width: 12px; height: 12px; border: 2px solid currentColor; transform: rotate(45deg); background: rgba(253, 224, 71, 0.25); }
+#dmgnums .mark.enemy { color: #f87171; }
+body.cb #dmgnums .mark.enemy { color: #ffc35c; }
+#dmgnums .mark.enemy i { background: rgba(248, 113, 113, 0.3); border-radius: 2px; }
+#dmgnums .mark span { font-weight: 600; opacity: 0.85; }

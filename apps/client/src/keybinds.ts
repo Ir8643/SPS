@@ -1,5 +1,5 @@
 /** Rebindable keyboard actions. Each has one key you can change plus fixed alternates (arrows, right-side keys). */
-export type Action = "forward" | "back" | "left" | "right" | "jump" | "sprint" | "crouch" | "reload" | "melee" | "lethal" | "tactical" | "inspect" | "slot1" | "slot2";
+export type Action = "forward" | "back" | "left" | "right" | "jump" | "sprint" | "crouch" | "reload" | "melee" | "lethal" | "tactical" | "inspect" | "ping" | "slot1" | "slot2";
 
 export const ACTIONS: { id: Action; label: string; key: string; alt: string[] }[] = [
   { id: "forward", label: "Move forward", key: "KeyW", alt: ["ArrowUp"] },
@@ -14,6 +14,7 @@ export const ACTIONS: { id: Action; label: string; key: string; alt: string[] }[
   { id: "lethal", label: "Lethal gear", key: "KeyG", alt: [] },
   { id: "tactical", label: "Tactical gear", key: "KeyQ", alt: [] },
   { id: "inspect", label: "Inspect weapon", key: "KeyI", alt: [] },
+  { id: "ping", label: "Ping (team modes)", key: "KeyZ", alt: [] },
   { id: "slot1", label: "Primary weapon", key: "Digit1", alt: [] },
   { id: "slot2", label: "Secondary weapon", key: "Digit2", alt: [] },
 ];

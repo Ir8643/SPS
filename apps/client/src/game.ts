@@ -215,6 +215,7 @@ export class Game {
       if (kb.is("slot2", e.code)) this.wantSlot = 1;
       if (kb.is("lethal", e.code)) this.lethalPressed = true;
       if (kb.is("inspect", e.code)) this.viewmodel.inspect();
+      if (kb.is("ping", e.code)) this.ping();
       if (kb.is("tactical", e.code)) this.tacticalPressed = true;
       if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
       if (this.killcam && (kb.is("jump", e.code) || kb.is("melee", e.code))) this.stopKillcam();
@@ -235,6 +236,7 @@ export class Game {
       if (!this.locked) return;
       if (e.button === 0) this.mouse.left = true;
       if (e.button === 2) this.mouse.right = true;
+      if (e.button === 1) { e.preventDefault(); this.ping(); }
     });
     on("mouseup", (e) => {
       if (e.button === 0) this.mouse.left = false;
@@ -288,6 +290,7 @@ export class Game {
     if (t.take("lethal")) this.lethalPressed = true;
     if (t.take("tactical")) this.tacticalPressed = true;
     if (t.take("board")) this.showBoard = !this.showBoard;
+    if (t.take("ping")) this.ping();
     if (t.take("pause")) {
       this.touchActive = false;
       t.reset();
@@ -483,6 +486,9 @@ export class Game {
       case "core":
         if (e.by === this.myId) { this.hud.popup(e.scored ? "CORE SECURED +100" : "CORE DENIED +50"); this.sfx.countdown(e.scored); }
         break;
+      case "mark":
+        this.addMark(e.by, e.at, e.enemy);
+        break;
       case "melee":
         if (e.by !== this.myId) { this.sfx.swing(); this.avatars.get(e.by)?.swing(); }
         break;
@@ -546,6 +552,76 @@ export class Game {
     this.lead = lead;
     if (!this.saidLastKill && ours === MODES[this.mode].scoreLimit - 1) { this.saidLastKill = true; announcer.say("lastkill"); }
   }
+
+  private marks: { el: HTMLDivElement; dist: HTMLSpanElement; pos: THREE.Vector3; t: number; life: number; enemy: boolean }[] = [];
+  private lastPing = -9;
+
+  /** Ping what is under the crosshair: an enemy in sight if there is one, otherwise the spot you are looking at. */
+  private ping() {
+    if (!MODES[this.mode].teams || !this.alive || this.phase !== "playing" || this.killcam) return;
+    const now = performance.now() / 1000;
+    if (now - this.lastPing < 1) return;
+    const eye = this.camera.position;
+    const look = lookDir(this.yaw, this.pitch);
+    const me = this.teamOf(this.myId);
+    let best: { at: [number, number, number]; ang: number } | null = null;
+    for (const p of this.latest) {
+      if (!p.alive || p.id === this.myId || p.team === me) continue;
+      const c = new THREE.Vector3(p.pos.x, p.pos.y + 1.1, p.pos.z);
+      const d = c.distanceTo(eye);
+      if (d > 90) continue;
+      const to = c.clone().sub(eye).normalize();
+      const ang = Math.acos(Math.max(-1, Math.min(1, to.x * look.x + to.y * look.y + to.z * look.z)));
+      if (ang > Math.max(0.05, 1.2 / d) || (best && ang > best.ang)) continue;
+      if (rayWorld({ x: eye.x, y: eye.y, z: eye.z }, { x: to.x, y: to.y, z: to.z }, this.map.boxes, d) < d - 0.6) continue;
+      best = { at: [p.pos.x, p.pos.y + 1.1, p.pos.z], ang };
+    }
+    let at = best?.at;
+    if (!at) {
+      const d = rayWorld({ x: eye.x, y: eye.y, z: eye.z }, look, this.map.boxes, 120);
+      if (d >= 120) return;
+      at = [eye.x + look.x * (d - 0.2), eye.y + look.y * (d - 0.2), eye.z + look.z * (d - 0.2)];
+    }
+    this.lastPing = now;
+    this.conn.send({ t: "mark", at, enemy: !!best });
+  }
+
+  /** Show a teammate's ping as a marker that sticks to the world and to the edge of the screen. */
+  private addMark(by: string, at: { x: number; y: number; z: number }, enemy: boolean) {
+    if (this.marks.length >= 6) this.marks.shift()!.el.remove();
+    const el = document.createElement("div");
+    el.className = `mark${enemy ? " enemy" : ""}`;
+    const label = document.createElement("b");
+    label.textContent = by === this.myId ? (enemy ? "ENEMY" : "PING") : `${this.playerName(by)}${enemy ? ": ENEMY" : ""}`;
+    const dist = document.createElement("span");
+    el.append(document.createElement("i"), label, dist);
+    this.dmgLayer.appendChild(el);
+    this.marks.push({ el, dist, pos: new THREE.Vector3(at.x, at.y, at.z), t: 0, life: enemy ? 4 : 7, enemy });
+    this.sfx.ping(enemy);
+  }
+
+  private updateMarks(dt: number) {
+    const eye = this.camera.position;
+    for (let i = this.marks.length - 1; i >= 0; i--) {
+      const m = this.marks[i]!;
+      m.t += dt;
+      if (m.t > m.life) { m.el.remove(); this.marks.splice(i, 1); continue; }
+      const sp = m.pos.clone().project(this.camera);
+      let x = sp.x, y = sp.y;
+      // Behind the camera: flip so the marker sits on the edge you need to turn towards.
+      if (sp.z > 1) { x = -x; y = -1; }
+      const edge = 0.92;
+      const k = Math.max(Math.abs(x) / edge, Math.abs(y) / edge, 1);
+      x /= k; y /= k;
+      m.el.style.left = `${((x + 1) / 2) * innerWidth}px`;
+      m.el.style.top = `${((1 - y) / 2) * innerHeight}px`;
+      m.el.style.opacity = String(Math.min(1, (m.life - m.t) / 0.6));
+      m.dist.textContent = `${Math.round(m.pos.distanceTo(eye))}m`;
+    }
+  }
+
+  /** Marks for the radar. */
+  private radarMarks() { return this.marks.map((m) => ({ x: m.pos.x, z: m.pos.z, enemy: m.enemy })); }
 
   /** Names over teammates, and over an enemy under your crosshair. */
   private dmgNums: { el: HTMLDivElement; pos: THREE.Vector3; t: number }[] = [];
@@ -770,6 +846,7 @@ export class Game {
     } else this.renderRemotes(dt);
     this.worldFx.update(this.world, dt);
     this.updateDamageNumbers(dt);
+    this.updateMarks(dt);
     this.tips.update(dt, this.phase === "playing" && this.alive && !this.killcam);
 
     for (let i = this.fx.length - 1; i >= 0; i--) {
@@ -817,7 +894,7 @@ export class Game {
     const myTeam = this.teamOf(this.myId);
     const pulse = (this.world?.pulses ?? []).some((p) => (MODES[this.mode].teams ? p.team === myTeam : p.owner === this.myId));
     const zone = this.world?.zone ?? null;
-    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone, this.world?.cores ?? []);
+    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone, this.world?.cores ?? [], this.radarMarks());
     if (zone) {
       const inZone = Math.hypot(this.move.pos.x - zone.x, this.move.pos.z - zone.z) < zone.r;
       const state = zone.owner === 2 ? "Contested" : zone.owner === -1 ? "Neutral" : zone.owner === myTeam ? "Held by your team" : "Enemy holds it";
