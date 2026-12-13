@@ -10,13 +10,13 @@ export const SIGHTS: Record<WeaponId, SightKind> = {
   vanta: "reddot", kestrel: "iron", ferro: "holo", tallis: "holo",
   wisp: "reddot", hornet: "iron", ratchet: "holo",
   bulwark: "holo", grinder: "reddot",
-  lantern: "scope", quill: "scope", longbow: "scope",
+  lantern: "scope", sable: "scope", quill: "scope", longbow: "scope",
   breaker: "iron", mauler: "reddot",
   hammer: "iron", warden: "iron", spur: "iron", burnout: "iron", knife: "iron",
 };
 
 /** Guns with their own model instead of their class's. */
-const MODEL_BY_ID: Partial<Record<WeaponId, GunModelName>> = { warden: "Revolver" };
+const MODEL_BY_ID: Partial<Record<WeaponId, GunModelName>> = { warden: "Revolver", sable: "AK" };
 
 const MODEL: Record<WeaponClass, GunModelName> = {
   ar: "AK", smg: "SMG", lmg: "ShortCannon", dmr: "Sniper_2", sniper: "Sniper", shotgun: "Shotgun",
