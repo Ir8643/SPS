@@ -830,7 +830,7 @@ export class Game {
       }
     }
     const pb = c.best;
-    const status = c.finished !== null ? `<span style="color:#4ade80">FINISHED</span> &middot; R to run again` : `Ring ${Math.min(c.next, c.rings)}/${c.rings}`;
+    const status = c.finished !== null ? `<span style="color:#4ade80">FINISHED</span> &middot; R to run again` : `Ring ${Math.min(c.next, c.rings)}/${c.rings}${c.hasGhost ? " &middot; race your ghost" : ""}`;
     this.hud.zone(`<b>PARKOUR</b> ${fmtTime(c.elapsed(now))} &middot; ${status}${pb ? ` &middot; Best ${fmtTime(pb)}` : ""}`, c.finished !== null ? "ally" : "");
   }
   private sprays = new Sprays();
