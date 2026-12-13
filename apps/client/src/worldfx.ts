@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GEAR, type GameMap, type GearId, type WorldState } from "@sps/shared";
 
-const TEAM = [0x3b82f6, 0xef4444];
+import { PAL } from "./palette.ts";
 
 function softTexture(): THREE.Texture {
   const c = document.createElement("canvas");
@@ -74,7 +74,7 @@ export class WorldFx {
     if (def.trap) {
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.07, 16), new THREE.MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.6, roughness: 0.4 }));
       group.add(disc);
-      const color = team === this.myTeamOf() ? TEAM[0]! : TEAM[1]!;
+      const color = team === this.myTeamOf() ? PAL.allyHex : PAL.enemyHex;
       // A blinking LED instead of a real light: adding lights mid-match recompiles shaders (a hitch on phones).
       led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
       led.position.y = 0.06;
@@ -128,7 +128,7 @@ export class WorldFx {
     // Slide to a new spot quickly instead of popping.
     if (zm.group.position.distanceTo(target) > 0.05) zm.group.position.lerp(target, zm.group.position.lengthSq() === 0 ? 1 : Math.min(1, dt * 6));
     const mine = this.myTeamOf();
-    const color = z.owner === 2 ? 0xfacc15 : z.owner === -1 ? 0xffffff : z.owner === mine ? 0x3b82f6 : 0xef4444;
+    const color = z.owner === 2 ? 0xfacc15 : z.owner === -1 ? 0xffffff : z.owner === mine ? PAL.allyHex : PAL.enemyHex;
     zm.wall.color.setHex(color);
     zm.ring.color.setHex(color);
     zm.wall.opacity = 0.14 + Math.sin(this.t * 3) * 0.05;

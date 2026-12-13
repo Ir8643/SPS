@@ -410,6 +410,7 @@ export class Game {
         if (e.target !== this.myId) this.avatars.get(e.target)?.flinch();
         if (e.by === this.myId && e.target !== this.myId) {
           this.hud.hitmarker(e.kill, e.zone === "head");
+          if (this.settings.damageNumbers !== false) this.damageNumber(e.target, e.dmg, e.zone === "head");
           this.sfx.hit(e.zone === "head");
         }
         if (e.target === this.myId) {
@@ -535,6 +536,35 @@ export class Game {
   }
 
   /** Names over teammates, and over an enemy under your crosshair. */
+  private dmgNums: { el: HTMLDivElement; pos: THREE.Vector3; t: number }[] = [];
+  private dmgLayer = document.getElementById("dmgnums")!;
+
+  /** Floating number over the player you hit; stacks rise a little so bursts stay readable. */
+  private damageNumber(target: string, dmg: number, head: boolean) {
+    const p = this.latest.find((q) => q.id === target);
+    if (!p || dmg <= 0) return;
+    if (this.dmgNums.length > 12) this.dmgNums.shift()!.el.remove();
+    const el = document.createElement("div");
+    el.textContent = String(dmg);
+    if (head) el.className = "head";
+    this.dmgLayer.appendChild(el);
+    const jitter = (Math.random() - 0.5) * 0.5;
+    this.dmgNums.push({ el, pos: new THREE.Vector3(p.pos.x + jitter, p.pos.y + 1.45, p.pos.z + jitter), t: 0 });
+  }
+
+  private updateDamageNumbers(dt: number) {
+    for (let i = this.dmgNums.length - 1; i >= 0; i--) {
+      const n = this.dmgNums[i]!;
+      n.t += dt;
+      n.pos.y += dt * 0.8;
+      const sp = n.pos.clone().project(this.camera);
+      if (n.t > 0.9 || sp.z > 1) { n.el.remove(); this.dmgNums.splice(i, 1); continue; }
+      n.el.style.left = `${((sp.x + 1) / 2) * innerWidth}px`;
+      n.el.style.top = `${((1 - sp.y) / 2) * innerHeight}px`;
+      n.el.style.opacity = String(Math.min(1, (0.9 - n.t) / 0.3));
+    }
+  }
+
   private nameplates() {
     const seen = new Set<string>();
     const eye = this.camera.position;
@@ -727,6 +757,7 @@ export class Game {
       }
     } else this.renderRemotes(dt);
     this.worldFx.update(this.world, dt);
+    this.updateDamageNumbers(dt);
 
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i]!;
@@ -875,6 +906,8 @@ export class Game {
 
   dispose() {
     this.running = false;
+    for (const n of this.dmgNums) n.el.remove();
+    this.dmgNums = [];
     cancelAnimationFrame(this.raf);
     for (const d of this.disposers) d();
     if (this.locked) document.exitPointerLock();

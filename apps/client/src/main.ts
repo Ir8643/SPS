@@ -7,6 +7,7 @@ import {
 } from "@sps/shared";
 import { Sfx } from "./audio.ts";
 import { Music } from "./music.ts";
+import { setColorblind } from "./palette.ts";
 import { accessToken, ensureProfile, initAuth, leaderboard, refreshSession, sendMagicLink, signOut, type Account } from "./auth.ts";
 import { Game } from "./game.ts";
 import { loadAssets } from "./assets.ts";
@@ -51,6 +52,7 @@ setInterval(() => { if (game && audioReady && lobby?.phase === "playing") music.
 announcer.enabled = settings.announcer;
 const hud = new Hud();
 hud.styleCrosshair(settings.crosshair);
+setColorblind(!!settings.colorblind);
 let conn: Connection | null = null;
 let game: Game | null = null;
 let myId = "";
@@ -76,6 +78,8 @@ function show(screen: ScreenId) {
 const nameInput = $<HTMLInputElement>("name");
 nameInput.value = settings.name;
 const params = new URLSearchParams(location.search);
+// Test hook for the automated browser checks.
+if (params.has("autotest")) (window as unknown as { __sps: unknown }).__sps = { get game() { return game; } };
 const urlCode = params.get("match");
 if (urlCode) $<HTMLInputElement>("code").value = urlCode;
 
@@ -563,6 +567,12 @@ function openSettings(from: typeof settingsReturn) {
   xy.checked = xh.dynamic;
   xy.onchange = () => { xh.dynamic = xy.checked; restyle(); };
   restyle();
+  const cb = $<HTMLInputElement>("colorblind");
+  cb.checked = !!s.colorblind;
+  cb.onchange = () => { s.colorblind = cb.checked; setColorblind(cb.checked); saveSettings(s); };
+  const dn = $<HTMLInputElement>("damage-nums");
+  dn.checked = s.damageNumbers !== false;
+  dn.onchange = () => { s.damageNumbers = dn.checked; saveSettings(s); game?.applySettings(s); };
   const kc = $<HTMLInputElement>("killcam-opt");
   kc.checked = s.killcam;
   kc.onchange = () => { s.killcam = kc.checked; saveSettings(s); game?.applySettings(s); };

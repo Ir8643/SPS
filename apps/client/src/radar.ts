@@ -1,3 +1,4 @@
+import { PAL } from "./palette.ts";
 import type { GameMap, NetPlayer } from "@sps/shared";
 
 const SIZE = 168;
@@ -58,7 +59,7 @@ export class Radar {
       c.fill();
     };
     if (zone) {
-      c.strokeStyle = zone.owner === 2 ? "#facc15" : zone.owner === -1 ? "#e5e7eb" : zone.owner === myTeam ? "#60a5fa" : "#f87171";
+      c.strokeStyle = zone.owner === 2 ? "#facc15" : zone.owner === -1 ? "#e5e7eb" : zone.owner === myTeam ? "#60a5fa" : PAL.enemy;
       c.lineWidth = 2 * devicePixelRatio;
       c.beginPath();
       c.arc((zone.x + this.map.half) * k + 2, (zone.z + this.map.half) * k + 2, zone.r * k, 0, Math.PI * 2);
@@ -72,7 +73,7 @@ export class Radar {
       if (p.id === myId || !p.alive) continue;
       const ally = teams && p.team === myTeam;
       if (ally) dot(p.pos.x, p.pos.z, "#60a5fa", 4);
-      else if (p.loud || pulse) dot(p.pos.x, p.pos.z, "#f87171", 4.5);
+      else if (p.loud || pulse) dot(p.pos.x, p.pos.z, PAL.enemy, 4.5);
     }
     c.restore();
     if (pulse) {
