@@ -54,7 +54,7 @@ export function pad(at: Vec3, to: Vec3, lift = 1.6, r = 0.9): Pad {
   return { at, to, r, boost: { x: (to.x - at.x) / t, y: vy, z: (to.z - at.z) / t } };
 }
 
-export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard" | "foundry" | "rooftops";
+export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard" | "foundry" | "rooftops" | "highwire";
 
 const b = (x: number, z: number, w: number, d: number, h: number, y = 0, kind: Box["kind"] = "cover", color?: number): Box => ({
   min: { x: x - w / 2, y, z: z - d / 2 },
@@ -460,5 +460,50 @@ const rooftops = propMap({
   ]),
 ]);
 
-export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard, foundry, rooftops };
+/** Highwire: four towers, launch pads up and two ziplines that cross over mid from each tower to the far one. */
+const C_TOWER = 0x7d8794, C_TOWER2 = 0x5c6672, C_TEAL = 0x2f7f86;
+const highwire: GameMap = {
+  id: "highwire", name: "Highwire", half: 30, sky: 0xa7c3dd, ground: 0x6b6f72,
+  boxes: [
+    ...perimeter(30, 9, C_DARK),
+    ...mirrored([
+      // Towers (roof at 7 m) with a parapet facing mid.
+      b(-18, -14, 8, 8, 7, 0, "wall", C_TOWER),
+      b(18, -14, 8, 8, 7, 0, "wall", C_TOWER2),
+      b(-18, -10.2, 8, 0.4, 1.1, 7, "cover", C_DARK),
+      b(18, -10.2, 8, 0.4, 1.1, 7, "cover", C_DARK),
+      b(-20.5, -16, 1.4, 1.4, 1.2, 7, "crate", C_WOOD),
+      // Lane walls and cover on the ground.
+      b(-8, -7, 1, 6, 3, 0, "wall", C_TEAL),
+      b(8, -7, 1, 6, 3, 0, "wall", C_TEAL),
+      b(-3, -12, 3, 1, 1.15, 0, "cover", C_CONCRETE),
+      b(3.5, -16, 1.3, 1.3, 1.3, 0, "crate", C_WOOD),
+      b(-24, -3, 4, 1, 1.2, 0, "cover", C_CONCRETE),
+      b(24, -4, 1.3, 1.3, 1.3, 0, "crate", C_WOOD),
+      b(24, -4, 1.3, 1.3, 1.3, 1.3, "crate", C_WOOD),
+      // Spawn cover.
+      b(0, -24, 8, 1, 1.2, 0, "cover", C_CONCRETE),
+    ]),
+    // Mid: a container with crates to climb, under the crossing cables.
+    b(0, 0, 2.6, 6, 2.6, 0, "container", C_ORANGE),
+    b(-2.1, 2, 1.3, 1.3, 1.3, 0, "crate", C_WOOD),
+    b(2.1, -2, 1.3, 1.3, 1.3, 0, "crate", C_WOOD),
+  ],
+  pads: [
+    pad({ x: -10, y: 0, z: -19 }, { x: -17, y: 7, z: -15 }),
+    pad({ x: 10, y: 0, z: -19 }, { x: 17, y: 7, z: -15 }),
+    pad({ x: 10, y: 0, z: 19 }, { x: 17, y: 7, z: 15 }),
+    pad({ x: -10, y: 0, z: 19 }, { x: -17, y: 7, z: 15 }),
+  ],
+  zips: [
+    { a: { x: -16, y: 10.1, z: -12 }, b: { x: 16, y: 10.1, z: 12 } },
+    { a: { x: 16, y: 10.1, z: -12 }, b: { x: -16, y: 10.1, z: 12 } },
+  ],
+  spawns: [
+    [{ x: -6, y: 0, z: -27 }, { x: 0, y: 0, z: -27 }, { x: 6, y: 0, z: -27 }, { x: -14, y: 0, z: -26 }, { x: 14, y: 0, z: -26 }, { x: 0, y: 0, z: -21 }],
+    [{ x: 6, y: 0, z: 27 }, { x: 0, y: 0, z: 27 }, { x: -6, y: 0, z: 27 }, { x: 14, y: 0, z: 26 }, { x: -14, y: 0, z: 26 }, { x: 0, y: 0, z: 21 }],
+  ],
+};
+
+export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard, foundry, rooftops, highwire };
 export const MAP_IDS = Object.keys(MAPS) as MapId[];
