@@ -389,6 +389,13 @@ export class Game {
       ws.triggerHeld = this.weapon.triggerHeld;
       this.weapon = ws;
     }
+    // Accuracy: a snapshot where I fired and also hit someone counts as a landed shot.
+    let fired = 0, landed = false;
+    for (const e of m.events) {
+      if (e.e === "shot" && e.by === this.myId) fired++;
+      else if (e.e === "hit" && e.by === this.myId && e.target !== this.myId) { landed = true; this.stats.damage = (this.stats.damage ?? 0) + e.dmg; }
+    }
+    if (fired) { this.stats.shots = (this.stats.shots ?? 0) + fired; if (landed) this.stats.hits = (this.stats.hits ?? 0) + 1; }
     for (const e of m.events) this.onEvent(e);
   }
 

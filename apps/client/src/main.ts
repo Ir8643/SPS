@@ -32,7 +32,7 @@ if (IS_IOS && !standalone) queueMicrotask(() => { document.getElementById("ios-t
 import { ATTACHMENTS, ATTACHMENT_IDS, type AttachmentId } from "@sps/shared";
 import { isUnlocked, newlyUnlocked, nextUnlock, unlockLevel } from "./unlocks.ts";
 import { dailyView, recordDaily, resetsIn } from "./challenges.ts";
-import { CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
+import { accuracy, CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
 import { loadSettings, saveSettings, type Settings } from "./settings.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -592,7 +592,8 @@ function showEnd(r: MatchResult) {
     const nu = nextUnlock(lv.level);
     const hint = nu ? `<p class="muted">Next unlock: ${esc(WEAPONS[nu.id].name)} at level ${nu.level}</p>` : "";
     const unlocks = guns + hint + finished.map((c) => `<div class="unlock"><span class="chk">&#10003;</span><div><b>Challenge complete:</b> ${esc(c.text)} <span class="muted">+${c.xp} XP</span></div></div>`).join("") + camoUnlocks.join("") + newCards.map((c) => `<div class="unlock"><img src="${cardUrl(c.id, settings.name || "You", lv.level, 300)}" alt=""><div><b>New calling card:</b> ${esc(c.name)}<br><span class="muted">${esc(c.how)}</span></div></div>`).join("");
-    $("end-progress").innerHTML = `<h3>+${xp} XP${lv.level > before ? ` &middot; <span style="color:var(--accent)">Level up! ${lv.level}</span>` : ` &middot; Level ${lv.level}`}</h3><div class="xpbar"><i style="width:${(100 * lv.into) / lv.need}%"></i></div>${unlocks}`;
+    const mine = `<div class="end-mine">${[["K/D", stats.deaths ? (stats.kills / stats.deaths).toFixed(2) : String(stats.kills)], ["Accuracy", accuracy(stats.shots, stats.hits)], ["Damage", String(stats.damage ?? 0)], ["Headshots", String(stats.headshots)], ["Best streak", String(stats.bestStreak)]].map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join("")}</div>`;
+    $("end-progress").innerHTML = mine + `<h3>+${xp} XP${lv.level > before ? ` &middot; <span style="color:var(--accent)">Level up! ${lv.level}</span>` : ` &middot; Level ${lv.level}`}</h3><div class="xpbar"><i style="width:${(100 * lv.into) / lv.need}%"></i></div>${unlocks}`;
     renderProfile();
   } else $("end-progress").innerHTML = "";
   if (document.pointerLockElement) document.exitPointerLock();
@@ -634,7 +635,7 @@ function renderProfile() {
     stat("Win rate", career.matches ? `${Math.round((100 * career.wins) / career.matches)}%` : "-"),
     stat("Kills", career.kills), stat("Deaths", career.deaths), stat("K/D", kd),
     stat("Headshots", career.headshots), stat("Gear kills", career.gearKills), stat("Melee kills", career.knifeKills),
-    stat("Best streak", career.bestStreak), stat("Favourite", fav ? sourceName(fav as KillSource) : "-"),
+    stat("Best streak", career.bestStreak), stat("Accuracy", accuracy(career.shots, career.hits)), stat("Damage", career.damage ?? 0), stat("Favourite", fav ? sourceName(fav as KillSource) : "-"),
   ].join("");
   $("card-grid").innerHTML = CARDS.map((c) => {
     const owned = career.unlocked.includes(c.id);
