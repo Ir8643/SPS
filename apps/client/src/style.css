@@ -320,3 +320,6 @@ body.touch #quickchat kbd { display: none; }
 .browser-list .listed .muted { font-size: 12px; }
 .auto-start { color: var(--accent, #f97316); font-weight: 700; font-size: 13px; margin: 4px 0; }
 .auto-start:empty { display: none; }
+
+/* Hardcore: no radar, health bar or ammo count. Kill feed and hitmarkers stay. */
+body.hardcore #vitals, body.hardcore #ammo, body.hardcore #radar { display: none !important; }

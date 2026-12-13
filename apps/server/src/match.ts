@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
+  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, maxHealthFor, PRIMARY_IDS,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -43,6 +43,7 @@ export class Match extends DurableObject<Env> {
   private phase: Phase = "lobby";
   private mode: ModeId = "tdm";
   private tod: TimeOfDay = "default";
+  private hardcore = false;
   private botSkill: BotSkill = "normal";
   /** Shown in the match browser and offered to quick play. */
   private listed = false;
@@ -202,7 +203,7 @@ export class Match extends DurableObject<Env> {
     const vote = this.phase === "ended" && this.voteOptions.length
       ? { options: this.voteOptions, counts: this.voteOptions.map((m) => [...this.votes.values()].filter((v) => v === m).length) }
       : undefined;
-    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod, bots: this.botSkill, listed: this.listed, autoStart: this.autoStartAt ? Math.max(0, this.autoStartAt - this.now) : undefined };
+    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod, bots: this.botSkill, listed: this.listed, hardcore: this.hardcore || undefined, autoStart: this.autoStartAt ? Math.max(0, this.autoStartAt - this.now) : undefined };
   }
 
   private broadcastLobby() {
@@ -241,6 +242,7 @@ export class Match extends DurableObject<Env> {
         if (msg.map && MAP_IDS.includes(msg.map)) this.mapId = msg.map;
         if (msg.tod && TIMES_OF_DAY.includes(msg.tod)) this.tod = msg.tod;
         if (msg.bots && BOT_SKILLS.includes(msg.bots)) this.botSkill = msg.bots;
+        if (typeof msg.hardcore === "boolean") this.hardcore = msg.hardcore;
         if (typeof msg.listed === "boolean" && msg.listed !== this.listed) {
           this.listed = msg.listed;
           if (!this.listed) this.unlist();
@@ -387,7 +389,7 @@ export class Match extends DurableObject<Env> {
     const yaw = Math.atan2(best.x, best.z);
     p.lastInput = { ...p.lastInput, yaw, pitch: 0 };
     p.move.pos.y += 0.01;
-    p.hp = PLAYER.maxHealth;
+    p.hp = maxHealthFor(this.hardcore);
     p.alive = true;
     p.streak = 0;
     p.lethalN = 1 + p.mods.extraGear;
@@ -468,7 +470,7 @@ export class Match extends DurableObject<Env> {
 
       const maxHp = this.mode === "infected" && p.team === 1 ? INFECTED_HP : PLAYER.maxHealth;
       const pm = this.modsOf(p);
-      if (p.alive && now - p.lastDamageAt > pm.regenDelay && p.hp < maxHp) {
+      if (p.alive && !this.hardcore && now - p.lastDamageAt > pm.regenDelay && p.hp < maxHp) {
         p.hp = Math.min(maxHp, p.hp + pm.regenRate * TICK_SECONDS);
       }
     }

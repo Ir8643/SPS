@@ -54,6 +54,8 @@ export interface LobbyState {
   /** Lighting for the match: the map's own look, dusk or night. */
   tod?: TimeOfDay;
   bots?: BotSkill;
+  /** Low health, no regen, minimal HUD. */
+  hardcore?: boolean;
   /** Shown in the match browser. */
   listed?: boolean;
   /** Seconds until a public lobby starts by itself. */
@@ -145,7 +147,7 @@ export type ClientMessage =
   | { t: "loadout"; primary: WeaponId; secondary: WeaponId; lethal?: LethalId; tactical?: TacticalId; perks?: string[]; att?: [string | null, string | null] }
   | { t: "team"; team: number }
   | { t: "ready"; ready: boolean }
-  | { t: "config"; mode?: ModeId; map?: MapId; tod?: TimeOfDay; bots?: BotSkill; listed?: boolean }
+  | { t: "config"; mode?: ModeId; map?: MapId; tod?: TimeOfDay; bots?: BotSkill; listed?: boolean; hardcore?: boolean }
   | { t: "start" }
   | { t: "vote"; map: MapId }
   | { t: "addBot" }

@@ -35,10 +35,13 @@ export class Hud {
   private dmgT = 0;
   private centerT = 0;
 
+  /** Full health this match (hardcore lowers it). */
+  maxHp: number = PLAYER.maxHealth;
+
   show(v: boolean) { this.root.style.display = v ? "block" : "none"; document.body.classList.toggle("ingame", v); }
 
   vitals(hp: number, ws: WeaponState | null) {
-    const pct = (Math.max(0, hp) / PLAYER.maxHealth) * 100;
+    const pct = (Math.max(0, hp) / this.maxHp) * 100;
     this.hp.style.width = `${pct}%`;
     this.hp.style.background = pct > 60 ? "#e5e7eb" : pct > 30 ? "#fbbf24" : "#ef4444";
     this.hpText.textContent = String(Math.max(0, Math.ceil(hp)));

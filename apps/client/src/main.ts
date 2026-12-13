@@ -254,6 +254,7 @@ function startGame(mode: LobbyState["mode"], map: LobbyState["map"]) {
   backdrop?.dispose();
   backdrop = null;
   game = new Game(conn, myId, mode, map, lobby?.tod ?? "default", settings, sfx, hud, () => { if (game && lobby?.phase !== "ended") show("pause"); });
+  game.setHardcore(!!lobby?.hardcore);
   game.setFakeLag(Number($<HTMLInputElement>("lag").value));
   if (lobby) for (const p of lobby.players) { game.names.set(p.id, p.name); game.cards.set(p.id, p.card ?? "dawn"); }
   game.phase = "countdown";
@@ -324,6 +325,8 @@ function updateLobby(l: LobbyState) {
   modeSel.disabled = mapSel.disabled = todSel.disabled = skillSel.disabled = !host;
   skillSel.value = l.bots ?? "normal";
   $<HTMLInputElement>("listed").checked = !!l.listed;
+  $<HTMLInputElement>("hardcore").checked = !!l.hardcore;
+  $<HTMLInputElement>("hardcore").disabled = !host || l.phase !== "lobby";
   if (l.phase === "lobby" && l.autoStart !== undefined) startAutoCountdown(l.autoStart); else startAutoCountdown(null);
   $<HTMLInputElement>("listed").disabled = l.phase !== "lobby";
   modeSel.value = l.mode;
@@ -357,6 +360,7 @@ $<HTMLSelectElement>("map").innerHTML = MAP_IDS.map((id) => `<option value="${id
 $<HTMLSelectElement>("mode").onchange = (e) => conn?.send({ t: "config", mode: (e.target as HTMLSelectElement).value as LobbyState["mode"] });
 $<HTMLInputElement>("listed").onchange = (e) => conn?.send({ t: "config", listed: (e.target as HTMLInputElement).checked });
 $<HTMLSelectElement>("bot-skill").onchange = (e) => conn?.send({ t: "config", bots: (e.target as HTMLSelectElement).value as BotSkill });
+$<HTMLInputElement>("hardcore").onchange = (e) => conn?.send({ t: "config", hardcore: (e.target as HTMLInputElement).checked });
 $<HTMLSelectElement>("tod").onchange = (e) => conn?.send({ t: "config", tod: (e.target as HTMLSelectElement).value as TimeOfDay });
 $<HTMLSelectElement>("map").onchange = (e) => conn?.send({ t: "config", map: (e.target as HTMLSelectElement).value as LobbyState["map"] });
 $("switch-team").onclick = () => { const me = lobby?.players.find((p) => p.id === myId); if (me) conn?.send({ t: "team", team: 1 - me.team }); };

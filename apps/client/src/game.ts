@@ -5,6 +5,7 @@ import {
   playerHeight, rayWorld, sourceName, GEAR, WEAPONS, STREAKS, nextStreak, overdriveMods, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
+  maxHealthFor,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
@@ -140,6 +141,13 @@ export class Game {
   private lastPhase: Phase = "countdown";
   private lethalPressed = false;
   private tacticalPressed = false;
+
+  /** Hardcore: low health and a stripped HUD. */
+  setHardcore(on: boolean) {
+    this.hud.maxHp = maxHealthFor(on);
+    this.hp = Math.min(this.hp, this.hud.maxHp);
+    document.body.classList.toggle("hardcore", on);
+  }
 
   constructor(
     private readonly conn: Connection,
@@ -1160,6 +1168,8 @@ export class Game {
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.radar.canvas.remove();
+    document.body.classList.remove("hardcore");
+    this.hud.maxHp = PLAYER.maxHealth;
     this.touch?.dispose();
     this.stopAmbience();
     for (const el of this.plateEls.values()) el.remove();
