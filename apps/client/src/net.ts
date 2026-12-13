@@ -1,4 +1,4 @@
-import type { ClientMessage, ServerMessage } from "@sps/shared";
+import { decodeFrame, decodePlayers, type ClientMessage, type ServerMessage } from "@sps/shared";
 
 /** WebSocket wrapper with optional fake latency for testing netcode. */
 export class Connection {
@@ -6,6 +6,7 @@ export class Connection {
   fakeLagMs = 0;
   fakeJitterMs = 0;
   rtt = 0;
+  private slots = new Map<number, string>();
   open = false;
   private handlers: Array<(m: ServerMessage) => void> = [];
   private closeHandlers: Array<(reason: string) => void> = [];
@@ -15,8 +16,17 @@ export class Connection {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     this.ws = new WebSocket(`${proto}://${location.host}/match/${encodeURIComponent(code)}`);
     this.ws.onopen = () => { this.open = true; };
+    this.ws.binaryType = "arraybuffer";
     this.ws.onmessage = (ev) => {
-      const m = JSON.parse(String(ev.data)) as ServerMessage;
+      let m: ServerMessage;
+      if (ev.data instanceof ArrayBuffer) {
+        // Binary snapshot: JSON for the rest, packed player records keyed by slot.
+        const { rest, players } = decodeFrame(ev.data);
+        m = { ...(rest as object), players: decodePlayers(players, (s) => this.slots.get(s) ?? `slot${s}`) } as ServerMessage;
+      } else {
+        m = JSON.parse(String(ev.data)) as ServerMessage;
+        if (m.t === "lobby" || m.t === "welcome") for (const p of m.lobby.players) if (p.slot !== undefined) this.slots.set(p.slot, p.id);
+      }
       this.delay(() => {
         if (m.t === "pong") this.rtt = performance.now() - m.c;
         for (const h of this.handlers) h(m);
