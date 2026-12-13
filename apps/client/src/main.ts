@@ -54,6 +54,7 @@ const music = new Music(() => sfx.context());
 music.volume = settings.music;
 setInterval(() => { if (game && audioReady && lobby?.phase === "playing") music.play(game.tense() ? "tense" : "match"); }, 1000);
 announcer.enabled = settings.announcer;
+announcer.subtitles = !!settings.subtitles;
 const hud = new Hud();
 hud.styleCrosshair(settings.crosshair);
 setColorblind(!!settings.colorblind);
@@ -789,6 +790,9 @@ function openSettings(from: typeof settingsReturn) {
   const ann = $<HTMLInputElement>("announcer");
   ann.checked = s.announcer;
   ann.onchange = () => { s.announcer = ann.checked; announcer.enabled = ann.checked; saveSettings(s); };
+  const sub = $<HTMLInputElement>("subtitles");
+  sub.checked = !!s.subtitles;
+  sub.onchange = () => { s.subtitles = sub.checked; announcer.subtitles = sub.checked; saveSettings(s); };
   const ql = $<HTMLSelectElement>("quality");
   ql.value = s.quality;
   ql.onchange = () => { s.quality = ql.value as Settings["quality"]; saveSettings(s); $("quality-note").hidden = !game; };

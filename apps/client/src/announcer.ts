@@ -50,6 +50,8 @@ const TEXT: Record<Line, string[]> = {
 
 export class Announcer {
   enabled = true;
+  /** Show each line as on-screen text too (works with the voice off). */
+  subtitles = false;
   private voice: SpeechSynthesisVoice | null = null;
   private last = 0;
 
@@ -74,20 +76,34 @@ export class Announcer {
   }
 
   say(line: Line, volume = 0.8) {
-    if (!this.enabled || typeof speechSynthesis === "undefined") return;
+    const speak = this.enabled && typeof speechSynthesis !== "undefined";
+    if (!speak && !this.subtitles) return;
     const now = performance.now();
     // Bigger moments interrupt smaller ones; otherwise do not talk over ourselves.
     const big = line === "win" || line === "lose" || line === "draw" || line === "multi" || line === "streak7";
     if (!big && now - this.last < 1200) return;
     this.last = now;
-    if (big) speechSynthesis.cancel();
     const options = TEXT[line];
-    const u = new SpeechSynthesisUtterance(options[Math.floor(Math.random() * options.length)]);
+    const text = options[Math.floor(Math.random() * options.length)] ?? "";
+    if (this.subtitles) this.caption(text);
+    if (!speak) return;
+    if (big) speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
     if (this.voice) u.voice = this.voice;
     u.rate = 1.05;
     u.pitch = 0.8;
     u.volume = volume;
     speechSynthesis.speak(u);
+  }
+
+  private hide = 0;
+  private caption(text: string) {
+    const el = typeof document !== "undefined" ? document.getElementById("subtitle") : null;
+    if (!el) return;
+    el.textContent = text;
+    el.classList.add("on");
+    clearTimeout(this.hide);
+    this.hide = window.setTimeout(() => el.classList.remove("on"), 2600);
   }
 }
 
