@@ -1,4 +1,4 @@
-export type ModeId = "tdm" | "ffa" | "range" | "harvest" | "hotzone" | "gungame" | "teamgungame" | "slipstream" | "infected" | "elimination" | "oneshot" | "parkour" | "juggernaut" | "strongholds";
+export type ModeId = "tdm" | "ffa" | "range" | "harvest" | "hotzone" | "gungame" | "teamgungame" | "slipstream" | "infected" | "elimination" | "oneshot" | "parkour" | "juggernaut" | "strongholds" | "breach";
 
 export interface ModeInfo {
   id: ModeId;
@@ -23,11 +23,12 @@ export const MODES: Record<ModeId, ModeInfo> = {
   parkour: { id: "parkour", name: "Parkour", teams: false, scoreLimit: 0, timeLimit: 1800, blurb: "Race the checkpoint rings: pads, ziplines and mantles. Beat your best time. No damage, no bots. R restarts the run." },
   juggernaut: { id: "juggernaut", name: "Juggernaut", teams: false, scoreLimit: 15, timeLimit: 600, blurb: "One player is the Juggernaut: 450 health, a belt-fed gun, always on radar. Only the Juggernaut scores, a point a kill. Kill the Juggernaut to take over. First to 15." },
   strongholds: { id: "strongholds", name: "Strongholds", teams: true, scoreLimit: 200, timeLimit: 600, blurb: "Capture points A, B and C by standing on them. Each point you hold scores a point a second. First to 200." },
+  breach: { id: "breach", name: "Breach", teams: true, scoreLimit: 4, timeLimit: 900, blurb: "No respawns. Attackers plant a charge at site A or B (hold E); defenders stop them or defuse it. Wipe the other team to win too. Sides swap every round. First to 4 rounds." },
   slipstream: { id: "slipstream", name: "Slipstream", teams: true, scoreLimit: 60, timeLimit: 480, blurb: "TDM where kills while sliding, in the air or after a mantle count double. First to 60." },
 };
 /** How the lobby groups modes. Every mode is in exactly one group. */
 export const MODE_GROUPS: Array<{ name: string; modes: ModeId[] }> = [
-  { name: "Team", modes: ["tdm", "slipstream", "strongholds", "hotzone", "harvest", "elimination", "teamgungame"] },
+  { name: "Team", modes: ["tdm", "slipstream", "strongholds", "hotzone", "harvest", "elimination", "breach", "teamgungame"] },
   { name: "Free-for-all", modes: ["ffa", "gungame", "oneshot", "juggernaut"] },
   { name: "Party", modes: ["infected"] },
   { name: "Practice", modes: ["parkour", "range"] },
@@ -67,6 +68,9 @@ export function modeLimits(mode: ModeId, length: MatchLength = "normal"): { scor
     timeLimit: Math.max(60, Math.round((info.timeLimit * k) / 30) * 30),
   };
 }
+
+/** Round modes: no respawns inside a round, the dead spectate. */
+export const isRoundMode = (mode: ModeId) => mode === "elimination" || mode === "breach";
 
 /** Juggernaut: health, speed and the gun the Juggernaut carries. */
 export const JUGG = { hp: 450, speed: 0.95, weapon: "bulwark" } as const;

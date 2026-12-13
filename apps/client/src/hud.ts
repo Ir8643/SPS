@@ -1,7 +1,7 @@
 import type { Settings } from "./settings.ts";
 import { cardUrl } from "./profile.ts";
 import { fmtTime } from "./course.ts";
-import { GEAR, MODES, ONESHOT, PLAYER, weapon, type GearCount, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
+import { GEAR, MODES, ONESHOT, isRoundMode, PLAYER, weapon, type GearCount, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -73,7 +73,7 @@ export class Hud {
       const lives = me?.level ?? 0;
       const hearts = Array.from({ length: ONESHOT.lives }, (_, i) => `<i class="${i < lives ? "on" : ""}"></i>`).join("");
       this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams oneshot"><span class="pips lives" title="lives">${hearts}</span><span class="us" title="kills">${me?.kills ?? 0}</span><span class="vs">${alivePlayers ?? 0} LEFT</span></div>`;
-    } else if (mode === "elimination" && alive) {
+    } else if (isRoundMode(mode) && alive) {
       const ours = teamScore[myTeam as 0 | 1], theirs = teamScore[(1 - myTeam) as 0 | 1];
       const pips = (a: boolean[], cls: string) => `<span class="pips ${cls}">${a.map((x) => `<i class="${x ? "on" : ""}"></i>`).join("")}</span>`;
       this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams">${pips(alive.us, "us")}<span class="us">${ours}</span><span class="vs">${this.scoreLimit}</span><span class="them">${theirs}</span>${pips(alive.them, "them")}</div>`;

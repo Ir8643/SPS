@@ -6,7 +6,7 @@ import {
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
   jumpVelocity,
-  maxHealthFor, SPRAY, sprayHit, nearestDrop, JUGG, gravityFor, MUTATORS, type Mutator, modeLimits, MATCH_LENGTHS, type MatchLength,
+  maxHealthFor, SPRAY, sprayHit, nearestDrop, BREACH, siteAt, isRoundMode, JUGG, gravityFor, MUTATORS, type Mutator, modeLimits, MATCH_LENGTHS, type MatchLength,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
@@ -373,6 +373,7 @@ export class Game {
     if (p.pressed(PAD.RIGHT)) this.viewmodel.inspect();
     if (p.pressed(PAD.LEFT)) this.spray();
     if (p.pressed(PAD.DOWN)) this.pickup();
+    this.padUse = p.held(PAD.DOWN);
     // Click the left stick to sprint; it stays on until you let go of the stick. Click again for tactical sprint.
     if (p.pressed(PAD.L3)) this.padSprint = true;
     if (Math.hypot(p.moveX, p.moveY) < 0.3) this.padSprint = false;
@@ -735,6 +736,13 @@ export class Game {
         if (e.moved) { this.hud.message("Hotzone moved", 2); announcer.say("zoneMoved"); this.sfx.streak(true); }
         else if (e.team !== undefined) announcer.say(e.team === this.teamOf(this.myId) ? "zoneOurs" : "zoneLost");
         break;
+      case "charge": {
+        const mine = this.teamOf(this.myId), ours = e.team === mine;
+        if (e.kind === "planted") { this.hud.medal(`Charge planted at ${e.site}`, ours ? "Defend it" : "Defuse it"); announcer.say(ours ? "chargeOurs" : "chargeTheirs"); this.sfx.countdown(true); }
+        else if (e.kind === "defused") { this.hud.medal("Charge defused", ""); announcer.say(ours ? "defusedOurs" : "defusedTheirs"); this.sfx.streak(ours); }
+        else { this.hud.medal(`Site ${e.site} destroyed`, ""); announcer.say(ours ? "blownOurs" : "blownTheirs"); }
+        break;
+      }
       case "pickup":
         if (e.by === this.myId) { this.hud.message(`Picked up ${esc(weapon(e.w).name)}`, 1.5); this.sfx.reload(); }
         break;
@@ -900,10 +908,53 @@ export class Game {
     this.conn.send({ t: "pickup" });
   }
 
+  private nextBeep = 0;
+  /** The charge beeps faster as the fuse runs down; you hear it within 40 m. */
+  private beepCharge() {
+    const bomb = this.world?.breach?.bomb;
+    const now = performance.now() / 1000;
+    if (!bomb || this.phase !== "playing") { this.nextBeep = 0; return; }
+    if (now < this.nextBeep) return;
+    this.nextBeep = now + Math.max(0.15, Math.min(1, bomb.left / 30));
+    const d = Math.hypot(bomb.x - this.move.pos.x, bomb.z - this.move.pos.z);
+    if (d < 40) this.sfx.beep(Math.max(0.15, 1 - d / 40));
+  }
+
+  private padUse = false;
+  private touchUse = false;
+  private actSent = false;
+
+  /** Breach: what holding use would do where I stand, if anything. */
+  private breachAction(): "plant" | "defuse" | null {
+    const b = this.world?.breach;
+    if (!b || !this.alive || this.phase !== "playing" || this.killcam) return null;
+    const pos = this.move.pos, mine = this.teamOf(this.myId);
+    if (!b.bomb && mine === b.attack && pos.y < 3 && siteAt(b.sites, pos.x, pos.z)) return "plant";
+    if (b.bomb && mine !== b.attack && Math.hypot(b.bomb.x - pos.x, b.bomb.z - pos.z) < BREACH.defuseReach && Math.abs(b.bomb.y - pos.y) < 1.5) return "defuse";
+    return null;
+  }
+
+  /** Breach: hold use (E, D-pad down, or press the prompt) to plant or defuse. */
+  private updateBreachPrompt(el: HTMLElement) {
+    const kind = this.breachAction();
+    const held = !this.chatOpen && (this.keymap.held("use", this.keys) || this.padUse || this.touchUse);
+    const want = !!kind && held;
+    if (want !== this.actSent) { this.actSent = want; this.conn.send({ t: "act", on: want }); }
+    el.hidden = !kind;
+    if (!kind) return;
+    const t = this.world?.breach?.act?.find((a) => a.id === this.myId)?.t ?? 0;
+    const key = this.padActive ? "▼" : this.touch ? "Hold" : keyName(this.keymap.key("use"));
+    const html = `<kbd>${esc(key)}</kbd>${want ? (kind === "plant" ? "Planting" : "Defusing") : `Hold to ${kind}`}<div class="act"><i style="width:${Math.round(t * 100)}%"></i></div>`;
+    if (el.innerHTML !== html) el.innerHTML = html;
+    el.onpointerdown = () => { this.touchUse = true; };
+    el.onpointerup = el.onpointerleave = el.onpointercancel = () => { this.touchUse = false; };
+  }
+
   /** "E  Swap for Sable 14" when standing over a gun. */
   private updateUsePrompt() {
     const el = document.getElementById("use-prompt");
     if (!el) return;
+    if (this.mode === "breach") { this.updateBreachPrompt(el); this.beepCharge(); return; }
     const d = this.dropHere();
     const held = this.weapon.loadout[this.weapon.slot];
     const can = d && held && weapon(held).cls !== "melee";
@@ -1290,12 +1341,18 @@ export class Game {
     const myTeam = this.teamOf(this.myId);
     const pulse = (this.world?.pulses ?? []).some((p) => (MODES[this.mode].teams ? p.team === myTeam : p.owner === this.myId));
     const zone = this.world?.zone ?? null;
-    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone, this.world?.cores ?? [], this.radarMarks(), this.world?.sentries ?? [], this.world?.flags ?? []);
+    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone, this.world?.cores ?? [], [...this.radarMarks(), ...(this.world?.breach?.bomb && Math.sin(performance.now() / 120) > 0 ? [{ x: this.world.breach.bomb.x, z: this.world.breach.bomb.z, enemy: true }] : [])], this.world?.sentries ?? [], this.world?.flags ?? (this.world?.breach?.sites.map((s) => ({ ...s, owner: -1, contested: false })) ?? []));
     if (zone) {
       const inZone = Math.hypot(this.move.pos.x - zone.x, this.move.pos.z - zone.z) < zone.r;
       const state = zone.owner === 2 ? "Contested" : zone.owner === -1 ? "Neutral" : zone.owner === myTeam ? "Held by your team" : "Enemy holds it";
       const m = Math.floor(zone.next / 60), sec = Math.floor(zone.next % 60);
       this.hud.zone(`<b>HOTZONE</b> ${state}${inZone ? " &middot; <span style=\"color:#facc15\">YOU'RE IN</span>" : ""} &middot; moves in ${m}:${String(sec).padStart(2, "0")}`, zone.owner === -1 ? "" : zone.owner === 2 ? "contested" : zone.owner === myTeam ? "ally" : "enemy");
+    } else if (this.world?.breach) {
+      const b = this.world.breach, attacking = b.attack === myTeam;
+      if (b.bomb) {
+        const sec = Math.ceil(b.bomb.left);
+        this.hud.zone(`<b>BREACH</b> Charge planted at <b>${b.bomb.site}</b> &middot; ${attacking ? "Defend it" : "Defuse it"} &middot; <span style="color:#f87171">${sec}s</span>`, attacking ? "ally" : "enemy");
+      } else this.hud.zone(`<b>BREACH</b> ${attacking ? "Attack &middot; plant the charge at <b>A</b> or <b>B</b>" : "Defend &middot; keep them off <b>A</b> and <b>B</b>"}`, "");
     } else if (this.world?.flags) {
       // One chip per point; the one I'm standing on is outlined.
       const chips = this.world.flags.map((f) => {
@@ -1315,7 +1372,7 @@ export class Game {
     this.trackScore();
     if (this.phase === "playing" && this.lastPhase !== "playing") announcer.say("start");
     this.lastPhase = this.phase;
-    this.hud.scoreline(this.mode, me?.team ?? 0, this.teamScore, this.timeLeft, me, leader, this.mode === "elimination" ? this.aliveByTeam(me?.team ?? 0) : undefined, this.mode === "oneshot" ? this.latest.filter((p) => p.level > 0).length : undefined);
+    this.hud.scoreline(this.mode, me?.team ?? 0, this.teamScore, this.timeLeft, me, leader, isRoundMode(this.mode) ? this.aliveByTeam(me?.team ?? 0) : undefined, this.mode === "oneshot" ? this.latest.filter((p) => p.level > 0).length : undefined);
     const moving = speed > 1;
     const hip = w.hipSpread * this.mods.hipSpreadMult;
     const cone = (hip + (w.adsSpread - hip) * this.weapon.ads) * (moving && this.weapon.ads < 0.5 ? 1.4 : 1);
@@ -1378,7 +1435,7 @@ export class Game {
 
   /** Elimination: tell the last player standing on a team, once a round. */
   private checkLastAlive() {
-    if (this.mode !== "elimination" || !this.alive || this.lastAliveSaid || this.phase !== "playing") return;
+    if (!isRoundMode(this.mode) || !this.alive || this.lastAliveSaid || this.phase !== "playing") return;
     const me = this.latest?.find((p) => p.id === this.myId);
     if (!me) return;
     const team = (this.latest ?? []).filter((p) => p.team === me.team);
@@ -1417,7 +1474,7 @@ export class Game {
 
   /** Follow a teammate's eyes while out of an Elimination round. */
   private updateSpectate() {
-    const out = (this.mode === "elimination" || this.mode === "oneshot") && !this.alive && this.phase === "playing" && this.respawnIn > 999;
+    const out = (isRoundMode(this.mode) || this.mode === "oneshot") && !this.alive && this.phase === "playing" && this.respawnIn > 999;
     if (!out) { this.spectating = null; return; }
     if (!this.spectating || !this.spectateTargets().includes(this.spectating)) { this.spectating = null; this.spectateNext(); }
     if (!this.spectating) return;

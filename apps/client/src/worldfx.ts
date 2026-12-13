@@ -309,6 +309,74 @@ export class WorldFx {
     });
   }
 
+  private siteMeshes: THREE.Group[] = [];
+  private bombMesh: { group: THREE.Group; led: THREE.MeshBasicMaterial } | null = null;
+
+  /** A floating letter sprite, drawn once. */
+  private letterSprite(text: string, color: number) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#fff";
+    g.font = "bold 52px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(text, 32, 35);
+    const mat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color, transparent: true, depthWrite: false, depthTest: false });
+    const s = new THREE.Sprite(mat);
+    s.renderOrder = 5;
+    return s;
+  }
+
+  /** Breach: amber site rings with their letters, and the planted charge with a blinking light. */
+  private updateBreach(b: WorldState["breach"]) {
+    if (!b) {
+      for (const m of this.siteMeshes) m.visible = false;
+      if (this.bombMesh) this.bombMesh.group.visible = false;
+      return;
+    }
+    b.sites.forEach((s, i) => {
+      let g = this.siteMeshes[i];
+      if (!g) {
+        g = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.RingGeometry(s.r - 0.2, s.r, 48), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.05;
+        const wall = new THREE.Mesh(new THREE.CylinderGeometry(s.r, s.r, 1.2, 40, 1, true), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+        wall.position.y = 0.6;
+        const letter = this.letterSprite(s.label, 0xfbbf24);
+        letter.position.y = 3.2;
+        letter.scale.setScalar(1.3);
+        g.add(ring, wall, letter);
+        g.position.set(s.x, 0, s.z);
+        this.root.add(g);
+        this.siteMeshes[i] = g;
+      }
+      g.visible = true;
+    });
+    if (!b.bomb) { if (this.bombMesh) this.bombMesh.group.visible = false; return; }
+    if (!this.bombMesh) {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 0.36), new THREE.MeshLambertMaterial({ color: 0x3f3f46 }));
+      body.position.y = 0.14;
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.06, 0.1), new THREE.MeshLambertMaterial({ color: 0xb45309 }));
+      strap.position.y = 0.2;
+      const led = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), led);
+      dot.position.set(0.12, 0.3, 0);
+      group.add(body, strap, dot);
+      group.traverse((o) => { o.castShadow = true; });
+      this.root.add(group);
+      this.bombMesh = { group, led };
+    }
+    const bm = this.bombMesh;
+    bm.group.visible = true;
+    bm.group.position.set(b.bomb.x, b.bomb.y, b.bomb.z);
+    // Blinks faster as the fuse runs down.
+    const rate = 2 + (1 - Math.min(1, b.bomb.left / 35)) * 10;
+    bm.led.color.setHex(Math.sin(this.t * rate * Math.PI) > 0 ? 0xff3b3b : 0x3a0d0d);
+  }
+
   private drops = new Map<number, THREE.Object3D>();
   private dropRingMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.55, depthWrite: false });
 
@@ -396,6 +464,7 @@ export class WorldFx {
     this.updateZone(world.zone, dt);
     this.updateFlags(world.flags);
     this.updateDrops(world.drops ?? []);
+    this.updateBreach(world.breach);
     for (const m of this.gear.values()) m.seen = false;
     for (const g of world.gear) {
       let m = this.gear.get(g.id);

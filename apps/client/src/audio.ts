@@ -155,6 +155,8 @@ export class Sfx {
   }
   slide() { this.burst(800, 0.4, 0.5, 0.25); }
   click() { this.tone(700, 0.03, 0.15, "square"); }
+  /** The Breach charge ticking; louder close up. */
+  beep(vol: number) { this.tone(1500, 0.06, 0.25 * vol, "square"); }
   /** Two quick notes for a teammate's ping; lower and sharper for an enemy. */
   ping(enemy: boolean) { this.tone(enemy ? 880 : 1320, 0.09, 0.22, enemy ? "triangle" : "sine"); this.tone(enemy ? 660 : 1760, 0.12, 0.18, "sine", 0.08); }
   countdown(final: boolean) { this.tone(final ? 1100 : 660, 0.15, 0.3, "sine"); }
