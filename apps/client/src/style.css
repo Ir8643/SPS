@@ -354,3 +354,9 @@ body.cb #zone-status .flag.enemy { background: #c2410c; } body.cb #zone-status .
 #hud.replay #vitals, #hud.replay #weapon, #hud.replay #use-prompt, #hud.replay #crosshair { visibility: hidden; }
 #use-prompt .act { height: 3px; margin-top: 5px; background: rgba(255,255,255,0.2); border-radius: 2px; overflow: hidden; }
 #use-prompt .act i { display: block; height: 100%; background: #facc15; }
+/* Grenade warning: a ring of icons around the crosshair pointing at live explosives close by. */
+#nade-warn { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+#nade-warn i { position: absolute; width: 30px; height: 30px; margin: -15px; border-radius: 50%; background: rgba(220, 38, 38, 0.85); color: #fff; font: 700 16px/30px system-ui, sans-serif; text-align: center; font-style: normal; box-shadow: 0 0 0 2px #fff4; }
+#nade-warn i b { position: absolute; inset: 0; }
+#nade-warn i b::after { content: ""; position: absolute; left: 50%; top: -9px; margin-left: -6px; border: 6px solid transparent; border-bottom: 8px solid rgba(220, 38, 38, 0.85); border-top: 0; }
+body.cb #nade-warn i { background-color: #c2410c; } body.cb #nade-warn i b::after { border-bottom-color: #c2410c; }
