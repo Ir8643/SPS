@@ -6,7 +6,7 @@ import {
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
   jumpVelocity,
-  maxHealthFor, SPRAY, sprayHit, nearestDrop, BREACH, siteAt, isRoundMode, JUGG, gravityFor, MUTATORS, type Mutator, modeLimits, MATCH_LENGTHS, type MatchLength,
+  maxHealthFor, SPRAY, sprayHit, nearestDrop, BREACH, siteAt, isRoundMode, JUGG, gravityFor, speedFor, MUTATORS, type Mutator, modeLimits, MATCH_LENGTHS, type MatchLength,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
@@ -598,7 +598,7 @@ export class Game {
       boxes: this.map.boxes,
       pads: this.map.pads,
       zips: this.map.zips,
-      speedMult: activeWeapon(ws).moveMult * this.liveMods().speedMult * (this.stun > 0 ? 0.55 : 1) * (this.mode === "infected" && this.teamOf(this.myId) === 1 ? 1.08 : 1) * (this.amJugg ? JUGG.speed : 1),
+      speedMult: speedFor(this.mutator) * activeWeapon(ws).moveMult * this.liveMods().speedMult * (this.stun > 0 ? 0.55 : 1) * (this.mode === "infected" && this.teamOf(this.myId) === 1 ? 1.08 : 1) * (this.amJugg ? JUGG.speed : 1),
       ads: ws.ads > 0.5,
       canMove: this.alive && this.phase === "playing",
       grapple: this.gearSelf?.tactical.id === "grapple" && this.gearSelf.tactical.n > 0,

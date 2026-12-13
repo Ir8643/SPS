@@ -35,17 +35,24 @@ export const MODE_GROUPS: Array<{ name: string; modes: ModeId[] }> = [
 ];
 
 /** Lobby mutators: a twist on top of any mode. */
-export type Mutator = "none" | "lowgrav" | "headshots" | "snipers" | "pistols";
+export type Mutator = "none" | "lowgrav" | "headshots" | "snipers" | "pistols" | "turbo" | "vampire" | "bottomless";
 export const MUTATORS: Record<Mutator, { name: string; blurb: string }> = {
   none: { name: "None", blurb: "" },
   lowgrav: { name: "Low gravity", blurb: "Gravity at 45%: huge jumps and long slides off ledges." },
   headshots: { name: "Headshots only", blurb: "Guns only hurt on headshots. Knives and explosives still work." },
   snipers: { name: "Snipers only", blurb: "Everyone carries a sniper rifle and a knife." },
   pistols: { name: "Pistols only", blurb: "Everyone carries a pistol and a knife." },
+  turbo: { name: "Turbo", blurb: "Everyone moves 25% faster." },
+  vampire: { name: "Vampire", blurb: "Every kill heals you to full." },
+  bottomless: { name: "Bottomless gear", blurb: "Your lethal and tactical refill every 8 seconds." },
 };
 export const MUTATOR_IDS = Object.keys(MUTATORS) as Mutator[];
 /** Gravity multiplier under a mutator (pad arcs always use normal gravity). */
 export const gravityFor = (m: Mutator | undefined) => (m === "lowgrav" ? 0.45 : 1);
+/** Movement speed multiplier under a mutator. */
+export const speedFor = (m: Mutator | undefined) => (m === "turbo" ? 1.25 : 1);
+/** Bottomless gear: seconds between refills. */
+export const GEAR_REFILL = 8;
 
 /** Lobby option: shorter or longer matches. Scales the time limit and, where it makes sense, the score limit. */
 export type MatchLength = "short" | "normal" | "long";

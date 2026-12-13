@@ -20,3 +20,15 @@ describe("mutators", () => {
     expect(gravityFor("none")).toBe(1);
   });
 });
+
+describe("turbo", () => {
+  it("runs 25% faster", async () => {
+    const { speedFor } = await import("./index.ts");
+    const run = (speedMult: number) => {
+      let s = newMoveState({ x: 0, y: 0, z: 0 });
+      for (let i = 0; i < 120; i++) s = stepMovement(s, { ...emptyInput(i), forward: 1 }, TICK_SECONDS, { boxes: [], speedMult, ads: false, canMove: true });
+      return Math.hypot(s.vel.x, s.vel.z);
+    };
+    expect(run(speedFor("turbo")) / run(speedFor("none"))).toBeCloseTo(1.25, 1);
+  });
+});
