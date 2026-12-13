@@ -6,6 +6,7 @@ import {
   sourceName, type KillSource, type LobbyState, type MatchResult, type ServerMessage, type WeaponId,
 } from "@sps/shared";
 import { Sfx } from "./audio.ts";
+import { Music } from "./music.ts";
 import { accessToken, ensureProfile, initAuth, leaderboard, refreshSession, sendMagicLink, signOut, type Account } from "./auth.ts";
 import { Game } from "./game.ts";
 import { loadAssets } from "./assets.ts";
@@ -19,7 +20,8 @@ import { TOUCH } from "./touch.ts";
 import { IS_IOS, resolveQuality } from "./quality.ts";
 document.body.classList.toggle("touch", TOUCH);
 // iOS: sound and speech only start from a user gesture; pinch-zoom gestures would fight the controls.
-const unlockAudio = () => { sfx.unlock(); announcer.unlock(); removeEventListener("pointerdown", unlockAudio); removeEventListener("keydown", unlockAudio); };
+let audioReady = false;
+const unlockAudio = () => { sfx.unlock(); announcer.unlock(); audioReady = true; if (!game) music.play("menu"); removeEventListener("pointerdown", unlockAudio); removeEventListener("keydown", unlockAudio); };
 addEventListener("pointerdown", unlockAudio);
 addEventListener("keydown", unlockAudio);
 for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
@@ -42,6 +44,9 @@ let armoryTab = "primary";
 let armoryReturn: "menu" | "lobby" = "menu";
 const sfx = new Sfx();
 sfx.volume = settings.volume;
+const music = new Music(() => sfx.context());
+music.volume = settings.music;
+setInterval(() => { if (game && audioReady && lobby?.phase === "playing") music.play(game.tense() ? "tense" : "match"); }, 1000);
 announcer.enabled = settings.announcer;
 const hud = new Hud();
 let conn: Connection | null = null;
@@ -59,6 +64,7 @@ function show(screen: ScreenId) {
   // One WebGL scene at a time: phones have little GPU memory to spare.
   if (screen === "menu" && !backdrop) backdrop = new MenuBackdrop($("menu"), "downtown", resolveQuality(settings.quality));
   for (const id of ["menu", "lobby", "pause", "settings", "controls", "end", "profile", "armory"]) $(id).hidden = id !== screen;
+  if (audioReady && !game && screen && screen !== "end") music.play("menu");
   document.body.classList.toggle("unlocked", screen === null && !!game && !game.locked);
 }
 
@@ -172,6 +178,7 @@ function startGame(mode: LobbyState["mode"], map: LobbyState["map"]) {
   game.setFakeLag(Number($<HTMLInputElement>("lag").value));
   if (lobby) for (const p of lobby.players) { game.names.set(p.id, p.name); game.cards.set(p.id, p.card ?? "dawn"); }
   game.phase = "countdown";
+  if (audioReady) music.play("match");
   hud.show(true);
   show(null);
   game.lock();
@@ -428,6 +435,8 @@ function showEnd(r: MatchResult) {
   if (teams) title = r.winnerTeam === null ? "Draw" : r.winnerTeam === me?.team ? "Victory" : "Defeat";
   else title = r.winnerId === myId ? "Victory" : `${esc(r.players.find((p) => p.id === r.winnerId)?.name ?? "Someone")} wins`;
   $("end-title").innerHTML = title;
+  music.stinger(title === "Victory");
+  setTimeout(() => { if (!$("end").hidden || !game) music.play("menu"); }, 4500);
   announcer.say(title === "Victory" ? "win" : title === "Defeat" ? "lose" : title === "Draw" ? "draw" : "lose");
   const rows = [...r.players].sort((a, b) => b.score - a.score || b.kills - a.kills)
     .map((p) => `<tr class="${p.id === myId ? "me" : ""}"><td>${esc(p.name)}</td><td>${teams ? (p.team === 0 ? "Blue" : "Red") : ""}</td><td>${p.score}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`).join("");
@@ -514,6 +523,7 @@ function openSettings(from: typeof settingsReturn) {
   bind("sens", s.sensitivity, (v) => v.toFixed(2), (v) => (s.sensitivity = v));
   bind("fov", s.fov, (v) => `${v}°`, (v) => (s.fov = v));
   bind("vol", s.volume, (v) => `${Math.round(v * 100)}%`, (v) => { s.volume = v; sfx.volume = v; });
+  bind("music", s.music, (v) => `${Math.round(v * 100)}%`, (v) => { s.music = v; music.setVolume(v); if (v > 0 && audioReady) music.play(game ? "match" : "menu"); });
   bind("lag", Number($<HTMLInputElement>("lag").value), (v) => `${v} ms`, (v) => game?.setFakeLag(v));
   const ann = $<HTMLInputElement>("announcer");
   ann.checked = s.announcer;

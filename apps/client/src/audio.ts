@@ -26,6 +26,9 @@ export class Sfx {
     return this.ctx;
   }
 
+  /** The shared context, for the music player. */
+  context(): AudioContext | null { return this.ensure(); }
+
   /** Call from a tap or key press: iOS keeps audio muted until then. */
   unlock() {
     const ctx = this.ensure();

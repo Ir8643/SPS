@@ -4,6 +4,7 @@ export interface Settings {
   sensitivity: number;
   fov: number;
   volume: number;
+  music: number;
   primary: string;
   secondary: string;
   lethal: string;
@@ -19,7 +20,7 @@ export interface Settings {
 }
 
 const KEY = "sps.settings";
-const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"], announcer: true, camos: {}, killcam: true, quality: "auto", classes: DEFAULT_CLASSES.map((c) => ({ ...c, perks: [...c.perks] })), activeClass: 0 };
+const defaults: Settings = { name: "", sensitivity: 1, fov: 90, volume: 0.6, music: 0.45, primary: "vanta", secondary: "hammer", lethal: "shard", tactical: "fog", perks: ["quickdraw", "secondwind", "resupply"], announcer: true, camos: {}, killcam: true, quality: "auto", classes: DEFAULT_CLASSES.map((c) => ({ ...c, perks: [...c.perks] })), activeClass: 0 };
 
 export function loadSettings(): Settings {
   try {
