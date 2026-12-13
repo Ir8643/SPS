@@ -446,7 +446,7 @@ export class Game {
         if (e.killer === this.myId && e.victim !== this.myId) this.onMyKill(e.victim, e.headshot);
         if (e.killer === this.myId && e.victim !== this.myId) {
           this.sfx.kill();
-          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : "+100";
+          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : this.mode === "ffa" ? "+1" : "+100";
           this.hud.popup(e.headshot ? `${pts} HEADSHOT` : pts);
         }
         if (e.victim === this.myId && e.killer !== this.myId && this.settings.killcam !== false) this.startKillcam(e.killer);

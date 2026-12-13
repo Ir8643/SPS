@@ -525,6 +525,7 @@ export class Match extends DurableObject<Env> {
     this.events.push({ e: "kill", killer: by.id, victim: victim.id, weapon: wid, headshot: zone === "head", trick });
     if (by === victim) {
       if (!this.teams) by.score = Math.max(0, by.score - 1);
+      if (this.mode === "ffa") by.level = by.score;
       return;
     }
     by.kills++;
@@ -543,6 +544,11 @@ export class Match extends DurableObject<Env> {
         break;
       case "hotzone":
         by.score += 100;
+        break;
+      case "ffa":
+        by.score++;
+        // The HUD reads level for solo modes.
+        by.level = by.score;
         break;
       case "slipstream": {
         const pts = trick ? 2 : 1;
