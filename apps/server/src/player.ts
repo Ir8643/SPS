@@ -35,6 +35,9 @@ export interface Player {
   /** When this player last pinged, to rate-limit marks. */
   lastMarkAt: number;
   lastSayAt: number;
+  /** Last time this person touched the controls. */
+  activeAt?: number;
+  lastLook?: number;
   /** Team picked in the lobby, restored after modes that reshuffle teams. */
   lobbyTeam?: number;
   prevLethal: boolean;
