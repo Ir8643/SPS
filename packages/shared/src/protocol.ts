@@ -85,6 +85,8 @@ export interface NetPlayer {
   ping: number;
   /** Fired recently and not hidden by Ghostline: shows on enemy radar. */
   loud: boolean;
+  /** Riding a zipline. */
+  zip?: boolean;
 }
 
 export type GameEvent =

@@ -15,7 +15,7 @@ const TAU = Math.PI * 2;
 declare const TextEncoder: { new (): { encode(s: string): Uint8Array } };
 declare const TextDecoder: { new (): { decode(b: Uint8Array): string } };
 
-const F_ALIVE = 1, F_CROUCH = 2, F_SLIDE = 4, F_ADS = 8, F_LOUD = 16, F_TEAM1 = 32;
+const F_ALIVE = 1, F_CROUCH = 2, F_SLIDE = 4, F_ADS = 8, F_LOUD = 16, F_TEAM1 = 32, F_ZIP = 64;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(v)));
 
@@ -33,7 +33,7 @@ export function encodePlayers(players: NetPlayer[], slotOf: (id: string) => numb
     dv.setUint16(o, clamp((yaw / TAU) * 65535, 0, 65535)); o += 2;
     dv.setInt16(o, clamp((p.pitch / (Math.PI / 2)) * 32767, -32767, 32767)); o += 2;
     dv.setUint8(o, clamp(p.hp, 0, 255)); o += 1;
-    dv.setUint8(o, (p.alive ? F_ALIVE : 0) | (p.crouch ? F_CROUCH : 0) | (p.slide ? F_SLIDE : 0) | (p.ads ? F_ADS : 0) | (p.loud ? F_LOUD : 0) | (p.team === 1 ? F_TEAM1 : 0)); o += 1;
+    dv.setUint8(o, (p.alive ? F_ALIVE : 0) | (p.crouch ? F_CROUCH : 0) | (p.slide ? F_SLIDE : 0) | (p.ads ? F_ADS : 0) | (p.loud ? F_LOUD : 0) | (p.team === 1 ? F_TEAM1 : 0) | (p.zip ? F_ZIP : 0)); o += 1;
     dv.setUint8(o, WEAPON_INDEX.get(p.weapon) ?? 0); o += 1;
     dv.setUint8(o, clamp(p.kills, 0, 255)); o += 1;
     dv.setUint8(o, clamp(p.deaths, 0, 255)); o += 1;
@@ -66,7 +66,7 @@ export function decodePlayers(buf: Uint8Array, idOf: (slot: number) => string): 
     const ping = dv.getUint16(o); o += 2;
     out.push({
       id: idOf(slot), pos: { x, y, z }, yaw, pitch, hp, alive: !!(f & F_ALIVE), team: f & F_TEAM1 ? 1 : 0, weapon,
-      crouch: !!(f & F_CROUCH), slide: !!(f & F_SLIDE), ads: !!(f & F_ADS), kills, deaths, score, level, ping, loud: !!(f & F_LOUD),
+      crouch: !!(f & F_CROUCH), slide: !!(f & F_SLIDE), ads: !!(f & F_ADS), kills, deaths, score, level, ping, loud: !!(f & F_LOUD), zip: !!(f & F_ZIP),
     });
   }
   return out;

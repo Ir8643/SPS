@@ -105,6 +105,8 @@ export interface AvatarPose {
   yaw: number; pitch: number;
   crouch: boolean; slide: boolean; alive: boolean;
   weapon: WeaponId;
+  /** Hanging from a zipline. */
+  zip?: boolean;
 }
 
 /**
@@ -230,7 +232,8 @@ export class Avatar {
       this.airborne = air;
       this.landT = Math.max(0, this.landT - dt);
       const shooting = this.sinceShot < 0.6;
-      if (p.slide || p.crouch) this.play("Duck");
+      if (p.zip) this.play("Wave", 0.15);
+      else if (p.slide || p.crouch) this.play("Duck");
       else if (air) this.play("Jump_Idle", 0.12);
       else if (this.speed > 5.5) this.play(shooting || !this.actions.has("Run_Gun") ? "Run_Shoot" : "Run_Gun");
       else if (this.speed > 0.6) this.play("Walk_Shoot");
