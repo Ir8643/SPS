@@ -14,5 +14,5 @@ describe("maps", () => {
       }
     });
   }
-  it("has six maps", () => expect(MAP_IDS.length).toBe(6));
+  it("has seven maps", () => expect(MAP_IDS.length).toBe(7));
 });
