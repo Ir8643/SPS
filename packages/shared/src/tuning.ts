@@ -39,6 +39,8 @@ export const MOVE = {
 
 /** Ziplines: riding speed, how far below the cable your feet hang, and how close your hands must pass to grab it. */
 export const ZIP = { speed: 13, hang: 1.95, reach: 0.85, cooldown: 0.6 } as const;
+/** Grapple hook (tactical): reach, pull strength, top speed, how long it holds, and how close lets go. */
+export const GRAPPLE = { range: 26, pull: 60, maxSpeed: 19, maxTime: 1.6, release: 1.8 } as const;
 
 export const PLAYER = {
   radius: 0.35,

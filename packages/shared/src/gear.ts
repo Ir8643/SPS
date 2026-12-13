@@ -5,7 +5,7 @@ import { MOVE } from "./tuning.ts";
 
 /** Throwables and traps. Lethal on G, tactical on Q. Original names. */
 export type LethalId = "shard" | "limpet" | "snare";
-export type TacticalId = "fog" | "daze" | "tesla";
+export type TacticalId = "fog" | "daze" | "tesla" | "grapple";
 export type GearId = LethalId | TacticalId;
 
 export interface Gear {
@@ -43,10 +43,12 @@ export const GEAR: Record<GearId, Gear> = {
     speed: 16, fuse: 1.3, fuseOnThrow: true, stun: { radius: 7, seconds: 3, damage: 5 } },
   tesla: { id: "tesla", name: "Tesla Snare", slot: "tactical", blurb: "Trap. Shocks and slows enemies who walk over it.",
     speed: 6, fuse: 0.1, trap: { arm: 1.0, triggerRadius: 2.2 }, stun: { radius: 3.5, seconds: 3.5, damage: 30 } },
+  grapple: { id: "grapple", name: "Grapple Hook", slot: "tactical", blurb: "Fire at a wall or ledge and reel yourself in. Jump to let go.",
+    speed: 0, fuse: 0 },
 };
 
 export const LETHAL_IDS: LethalId[] = ["shard", "limpet", "snare"];
-export const TACTICAL_IDS: TacticalId[] = ["fog", "daze", "tesla"];
+export const TACTICAL_IDS: TacticalId[] = ["fog", "daze", "tesla", "grapple"];
 
 /** Something thrown or placed, simulated by the server and drawn by clients. */
 export interface Projectile {

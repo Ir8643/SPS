@@ -17,6 +17,7 @@ import { applyAtmosphere, ATMO, type Particles, type Rain } from "./atmosphere.t
 import { loadAssets } from "./assets.ts";
 import { WorldFx } from "./worldfx.ts";
 import { Sprays } from "./sprays.ts";
+import { Ropes } from "./ropes.ts";
 import { Course, fmtTime } from "./course.ts";
 import { Radar } from "./radar.ts";
 import { announcer } from "./announcer.ts";
@@ -205,6 +206,7 @@ export class Game {
     this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId), this.quality.lights > 0);
     this.scene.add(this.worldFx.root);
     this.scene.add(this.sprays.root);
+    this.scene.add(this.ropes.root);
     if (this.course) this.scene.add(this.course.root);
     void loadAssets().then(() => {
       if (!this.running) return;
@@ -588,6 +590,7 @@ export class Game {
       speedMult: activeWeapon(ws).moveMult * this.liveMods().speedMult * (this.stun > 0 ? 0.55 : 1) * (this.mode === "infected" && this.teamOf(this.myId) === 1 ? 1.08 : 1) * (this.amJugg ? JUGG.speed : 1),
       ads: ws.ads > 0.5,
       canMove: this.alive && this.phase === "playing",
+      grapple: this.gearSelf?.tactical.id === "grapple" && this.gearSelf.tactical.n > 0,
     };
   }
 
@@ -680,6 +683,10 @@ export class Game {
         break;
       case "core":
         if (e.by === this.myId) { this.hud.popup(e.scored ? "CORE SECURED +100" : "CORE DENIED +50"); this.sfx.countdown(e.scored); }
+        break;
+      case "hook":
+        if (e.by !== this.myId) this.ropes.attach(e.by, e.at);
+        if (Math.hypot(e.at.x - this.move.pos.x, e.at.z - this.move.pos.z) < 30) this.sfx.hook(e.by === this.myId ? 1 : 0.4);
         break;
       case "mark":
         this.addMark(e.by, e.at, e.enemy);
@@ -846,6 +853,7 @@ export class Game {
     this.hud.zone(`<b>PARKOUR</b> ${fmtTime(c.elapsed(now))} &middot; ${status}${pb ? ` &middot; Best ${fmtTime(pb)}` : ""}`, c.finished !== null ? "ally" : "");
   }
   private sprays = new Sprays();
+  private ropes = new Ropes();
   private lastSpray = -99;
   /** Tag the wall you're looking at with your calling card emblem. */
   spray() {
@@ -1167,6 +1175,18 @@ export class Game {
     }
     this.worldFx.update(this.world, dt);
     this.sprays.update(dt);
+    // My own rope follows my predicted hook; everyone else's comes from events.
+    if (this.move.hook) this.ropes.attach(this.myId, this.move.hook);
+    else this.ropes.detach(this.myId);
+    this.ropes.update(dt, (id) => {
+      if (id === this.myId) {
+        if (!this.move.hook) return null;
+        const c = this.camera.position, rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+        return { x: c.x + rx * 0.3, y: c.y - 0.35, z: c.z + rz * 0.3 };
+      }
+      const av = this.avatars.get(id);
+      return av && av.root.visible ? { x: av.root.position.x, y: av.root.position.y + 1.3, z: av.root.position.z } : null;
+    });
     this.updateCourse(dt);
     this.updateDamageNumbers(dt);
     this.updateMarks(dt);
@@ -1385,6 +1405,7 @@ export class Game {
     this.running = false;
     this.tips.dispose();
     this.sprays.dispose();
+    this.ropes.dispose();
     this.course?.dispose();
     for (const n of this.dmgNums) n.el.remove();
     this.dmgNums = [];

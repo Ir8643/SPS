@@ -1,7 +1,7 @@
-import { MOVE, PLAYER, ZIP } from "./tuning.ts";
-import { clamp, forwardXZ, lerp, type Vec3 } from "./math.ts";
+import { GRAPPLE, MOVE, PLAYER, ZIP } from "./tuning.ts";
+import { clamp, forwardXZ, lerp, lookDir, type Vec3 } from "./math.ts";
 import type { Box, Pad, Zip } from "./map.ts";
-import { collidesAny, moveAndCollide, onGround, playerAabb } from "./physics.ts";
+import { collidesAny, moveAndCollide, onGround, playerAabb, rayWorld } from "./physics.ts";
 
 export type { Vec3 } from "./math.ts";
 
@@ -72,6 +72,9 @@ export interface MoveState {
   zipCd: number;
   /** In a launch pad's arc: no air control, so everyone lands where the pad aims. */
   padFlight?: boolean;
+  /** Grapple hook anchor while reeling in, and seconds on the line. */
+  hook?: Vec3 | null;
+  hookT?: number;
 }
 
 const NO_VAULT = -1e6;
@@ -87,7 +90,7 @@ export function newMoveState(pos: Vec3): MoveState {
 }
 
 export function cloneMove(s: MoveState): MoveState {
-  return { ...s, pos: { ...s.pos }, vel: { ...s.vel }, mantleFrom: { ...s.mantleFrom }, mantleTo: { ...s.mantleTo } };
+  return { ...s, pos: { ...s.pos }, vel: { ...s.vel }, mantleFrom: { ...s.mantleFrom }, mantleTo: { ...s.mantleTo }, hook: s.hook ? { ...s.hook } : null };
 }
 
 /** Grab the nearest cable within reach of our hands; ride the way we are looking. */
@@ -148,6 +151,18 @@ export interface MoveContext {
   pads?: readonly Pad[];
   /** Ziplines on the map. */
   zips?: readonly Zip[];
+  /** A grapple hook may fire this step if input.tactical is pressed. */
+  grapple?: boolean;
+}
+
+/** Where a grapple fired now would bite: a surface within range, above our feet. */
+export function grappleTarget(s: MoveState, yaw: number, pitch: number, boxes: readonly Box[]): Vec3 | null {
+  const eye = { x: s.pos.x, y: s.pos.y + eyeHeight(s), z: s.pos.z };
+  const d = lookDir(yaw, pitch);
+  const t = rayWorld(eye, d, boxes, GRAPPLE.range);
+  if (t >= GRAPPLE.range) return null;
+  const at = { x: eye.x + d.x * t, y: eye.y + d.y * t, z: eye.z + d.z * t };
+  return at.y > s.pos.y + 1 ? at : null;
 }
 
 function tryMantle(s: MoveState, fx: number, fz: number, boxes: readonly Box[]): boolean {
@@ -291,7 +306,31 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
     return s;
   }
   s.zip = -1;
-  if (!s.grounded && s.zipCd <= 0 && ctx.zips?.length && grabZip(s, f, ctx.zips)) return s;
+  if (!s.grounded && s.zipCd <= 0 && ctx.zips?.length && grabZip(s, f, ctx.zips)) { s.hook = null; return s; }
+
+  // --- Grapple: fire on the press, then reel toward the anchor. Jump lets go with a hop.
+  if (ctx.grapple && input.tactical && !s.hook) {
+    const at = grappleTarget(s, input.yaw, input.pitch, ctx.boxes);
+    if (at) { s.hook = at; s.hookT = 0; s.slide = 0; s.padFlight = false; s.trick = 0; s.wallBounced = false; }
+  }
+  let hookJumped = false;
+  if (s.hook) {
+    s.hookT = (s.hookT ?? 0) + dt;
+    const dx = s.hook.x - s.pos.x, dy = s.hook.y - (s.pos.y + 1), dz = s.hook.z - s.pos.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < GRAPPLE.release || s.hookT > GRAPPLE.maxTime || jumpPressed) {
+      s.hook = null;
+      if (jumpPressed) { s.vel.y = Math.max(s.vel.y, jumpVelocity() * 0.8); hookJumped = true; }
+    } else {
+      s.vel.x += (dx / dist) * GRAPPLE.pull * dt;
+      s.vel.y += (dy / dist) * GRAPPLE.pull * dt + MOVE.gravity * dt * 0.5;
+      s.vel.z += (dz / dist) * GRAPPLE.pull * dt;
+      const sp = Math.hypot(s.vel.x, s.vel.y, s.vel.z);
+      if (sp > GRAPPLE.maxSpeed) { const k = GRAPPLE.maxSpeed / sp; s.vel.x *= k; s.vel.y *= k; s.vel.z *= k; }
+      s.grounded = false;
+      s.trick = 0;
+    }
+  }
 
   const rx = -f.z, rz = f.x; // right vector
   let wishX = f.x * input.forward + rx * input.right;
@@ -396,7 +435,7 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
   }
 
   // --- Jump, slide-hop, wall-bounce.
-  if (jumpPressed) {
+  if (jumpPressed && !hookJumped) {
     if (s.grounded) {
       if (s.slide > 0) {
         s.vel.x *= MOVE.slideHopKeep;
