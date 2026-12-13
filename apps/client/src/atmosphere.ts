@@ -14,7 +14,7 @@ export interface Atmo {
   fogNear: number;
   skyline: "city" | "hills" | "industrial";
   particles: "dust" | "embers" | "motes" | null;
-  ambience: "wind" | "city" | "hum";
+  ambience: "wind" | "city" | "hum" | "rain";
 }
 
 export const ATMO: Record<MapId, Atmo> = {
@@ -192,15 +192,57 @@ export class Particles {
   }
 }
 
+/** Rain: short slanted streaks in a column around the camera. One draw call, no lights. */
+export class Rain {
+  readonly lines: THREE.LineSegments;
+  private readonly n: number;
+  private readonly speed: Float32Array;
+  private static R = 10;
+  private static H = 12;
+  private static SLANT = 0.18;
+  constructor(detail = 1) {
+    this.n = Math.max(360, Math.round(900 * detail));
+    const pos = new Float32Array(this.n * 6);
+    this.speed = new Float32Array(this.n);
+    for (let i = 0; i < this.n; i++) {
+      this.speed[i] = 16 + Math.random() * 6;
+      this.place(pos, i, Math.random() * Rain.H);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    this.lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xc4d0de, transparent: true, opacity: 0.5, depthWrite: false }));
+    this.lines.frustumCulled = false;
+  }
+  private place(p: Float32Array, i: number, y: number) {
+    const x = (Math.random() * 2 - 1) * Rain.R, z = (Math.random() * 2 - 1) * Rain.R;
+    const len = 0.45 + Math.random() * 0.25;
+    p.set([x, y, z, x - Rain.SLANT * len, y + len, z], i * 6);
+  }
+  /** Fall, and keep the column centred on the camera. */
+  update(dt: number, cam: THREE.Vector3) {
+    this.lines.position.set(cam.x, cam.y - Rain.H / 2, cam.z);
+    const a = this.lines.geometry.attributes.position as THREE.BufferAttribute;
+    const p = a.array as Float32Array;
+    for (let i = 0; i < this.n; i++) {
+      const dy = this.speed[i]! * dt, dx = dy * Rain.SLANT;
+      p[i * 6]! += dx; p[i * 6 + 3]! += dx;
+      p[i * 6 + 1]! -= dy; p[i * 6 + 4]! -= dy;
+      if (p[i * 6 + 1]! < 0) this.place(p, i, Rain.H);
+    }
+    a.needsUpdate = true;
+  }
+}
+
 /** Adds sky, fog, skyline and lights for a map; returns the sun and optional particles. */
 /** Dusk and night versions of a map's look. Night stays bright enough to spot players. */
 export function timeOfDay(base: Atmo, tod: TimeOfDay): Atmo {
   if (tod === "dusk") return { ...base, top: 0x2b2f5e, horizon: 0xf08a5a, sun: 0xffa36b, sunIntensity: base.sunIntensity * 0.8, sunDir: [base.sunDir[0] * 1.6, 12, base.sunDir[2] * 1.6], hemi: base.hemi * 0.95, fogNear: base.fogNear * 0.85 };
+  if (tod === "storm") return { ...base, top: 0x343c4a, horizon: 0x6c7684, sun: 0xc8d2e0, sunIntensity: base.sunIntensity * 0.45, hemi: base.hemi * 1.05, fogNear: base.fogNear * 0.5, particles: null, ambience: "rain" };
   if (tod === "night") return { ...base, top: 0x050814, horizon: 0x1c2640, sun: 0x9db4ff, sunIntensity: 0.7, sunDir: [base.sunDir[0], 34, base.sunDir[2]], hemi: Math.max(1.05, base.hemi * 0.8), fogNear: base.fogNear * 0.7, particles: base.particles === "embers" ? "embers" : "motes" };
   return base;
 }
 
-export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: boolean; shadowSize: number; detail: number } = { shadows: true, shadowSize: 2048, detail: 1 }, tod: TimeOfDay = "default"): { sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; particles: Particles | null } {
+export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: boolean; shadowSize: number; detail: number } = { shadows: true, shadowSize: 2048, detail: 1 }, tod: TimeOfDay = "default"): { sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; particles: Particles | null; rain: Rain | null; ambience: Atmo["ambience"] } {
   const a = timeOfDay(ATMO[map.id], tod);
   scene.background = new THREE.Color(a.horizon);
   scene.fog = new THREE.Fog(a.horizon, a.fogNear, map.half * 4.5);
@@ -220,5 +262,7 @@ export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: 
   scene.add(sun);
   const particles = a.particles && q.detail > 0.2 ? new Particles(a.particles, map.half, q.detail) : null;
   if (particles) scene.add(particles.points);
-  return { sun, hemi, particles };
+  const rain = tod === "storm" ? new Rain(q.detail) : null;
+  if (rain) scene.add(rain.lines);
+  return { sun, hemi, particles, rain, ambience: a.ambience };
 }

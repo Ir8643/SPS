@@ -98,21 +98,27 @@ export class Sfx {
   launch() { this.tone(180, 0.4, 0.28, "sine", 0, 760); this.burst(900, 0.6, 0.35, 0.22); }
   /** Spray can: a short hiss, quieter with distance. */
   spray(vol = 1) { this.burst(5200, 0.8, 0.45, 0.3 * vol); this.tone(2600, 0.04, 0.05 * vol, "square"); }
+  /** Thunder: a low rumble that rolls in and out. */
+  thunder(near = 0.5) {
+    this.burst(90, 0.7, 2.4, 0.5 * near);
+    this.burst(220, 0.9, 0.5, 0.35 * near * near);
+    this.burst(60, 0.5, 3.2, 0.3 * near, 0, 0.25);
+  }
   mantle() { this.burst(600, 0.8, 0.12, 0.2); this.burst(250, 1, 0.08, 0.18); }
   /** Looping background bed for a map: wind, distant city or machine hum. Returns a stop function. */
-  ambience(kind: "wind" | "city" | "hum"): () => void {
+  ambience(kind: "wind" | "city" | "hum" | "rain"): () => void {
     const ctx = this.ensure();
     if (!ctx || !this.noise || !this.master) return () => {};
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
     src.loop = true;
     const f = ctx.createBiquadFilter();
-    f.type = kind === "hum" ? "lowpass" : "bandpass";
-    f.frequency.value = kind === "wind" ? 420 : kind === "city" ? 260 : 140;
+    f.type = kind === "hum" ? "lowpass" : kind === "rain" ? "highpass" : "bandpass";
+    f.frequency.value = kind === "wind" ? 420 : kind === "city" ? 260 : kind === "rain" ? 1800 : 140;
     f.Q.value = kind === "wind" ? 0.6 : 0.4;
     const g = ctx.createGain();
     g.gain.value = 0;
-    g.gain.linearRampToValueAtTime(kind === "hum" ? 0.05 : 0.035, ctx.currentTime + 2);
+    g.gain.linearRampToValueAtTime(kind === "hum" ? 0.05 : kind === "rain" ? 0.06 : 0.035, ctx.currentTime + 2);
     // Slow swell so the wind breathes.
     const lfo = ctx.createOscillator();
     lfo.frequency.value = kind === "wind" ? 0.09 : 0.03;
