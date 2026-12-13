@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
+  GUN_GAME_LADDER, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -104,6 +104,7 @@ export class Match extends DurableObject<Env> {
     const id = crypto.randomUUID().slice(0, 8);
     const name = (rawName || "Player").replace(/[^\p{L}\p{N} _\-.]/gu, "").slice(0, 16) || "Player";
     const p = newPlayer(id, name, this.smallerTeam(), ws, null, this.now);
+    p.slot = this.freeSlot();
     this.players.set(id, p);
     this.send(p, { t: "welcome", id, tick: this.tick, lobby: this.lobbyState() });
     if (this.phase === "playing" || this.phase === "countdown") {
@@ -179,7 +180,7 @@ export class Match extends DurableObject<Env> {
 
   private lobbyState(): LobbyState {
     const players = [...this.players.values()].map((p) => ({
-      id: p.id, name: p.name, team: p.team, ready: p.ready, bot: !!p.bot, host: this.isHost(p), card: p.card,
+      id: p.id, slot: p.slot, name: p.name, team: p.team, ready: p.ready, bot: !!p.bot, host: this.isHost(p), card: p.card,
     }));
     const timer = this.phase === "countdown" || this.phase === "ended" ? Math.max(0, this.phaseEndsAt - this.now) : 0;
     const vote = this.phase === "ended" && this.voteOptions.length
@@ -238,6 +239,7 @@ export class Match extends DurableObject<Env> {
           const prim = PRIMARY_IDS[(this.botCount * 5) % PRIMARY_IDS.length] ?? "vanta";
           bot.card = ["rookie", "tide", "blade", "demo", "marksman"][this.botCount % 5]!;
           bot.loadout = [prim === "longbow" || prim === "quill" ? "vanta" : prim, "hammer"];
+          bot.slot = this.freeSlot();
           this.players.set(id, bot);
           if (this.phase === "playing") { this.equip(bot); this.spawn(bot); }
           this.broadcastLobby();
@@ -799,9 +801,11 @@ export class Match extends DurableObject<Env> {
     this.events = [];
     const timeLeft = this.phase === "playing" ? Math.max(0, MODES[this.mode].timeLimit - (this.now - this.startedAt)) : MODES[this.mode].timeLimit;
     const world = this.worldState();
+    const slots = new Map([...this.players.values()].map((p) => [p.id, p.slot]));
+    const packed = encodePlayers(players, (id) => slots.get(id) ?? 255);
     for (const p of this.players.values()) {
       if (!p.ws) continue;
-      this.send(p, {
+      this.sendSnap(p, packed, {
         t: "snap",
         tick: this.tick,
         ack: p.ack,
@@ -811,7 +815,6 @@ export class Match extends DurableObject<Env> {
             stun: Math.max(0, p.stunUntil - this.now), lethal: { id: p.lethal, n: p.lethalN }, tactical: { id: p.tactical, n: p.tacticalN },
           }
           : null,
-        players,
         events,
         teamScore: [...this.teamScore],
         timeLeft,
@@ -819,6 +822,19 @@ export class Match extends DurableObject<Env> {
       });
     }
     void this.lastResult;
+  }
+
+  /** Snapshot as one binary frame: JSON for the rest, packed player records. */
+  private sendSnap(p: Player, packed: Uint8Array, rest: Omit<Extract<ServerMessage, { t: "snap" }>, "players">) {
+    if (!p.ws) return;
+    try { p.ws.send(encodeFrame(rest, packed)); } catch { this.leave(p.id); }
+  }
+
+  private freeSlot(): number {
+    const used = new Set([...this.players.values()].map((p) => p.slot));
+    let s = 0;
+    while (used.has(s)) s++;
+    return s;
   }
 
   private send(p: Player, m: ServerMessage) {

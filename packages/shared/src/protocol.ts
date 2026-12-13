@@ -23,6 +23,8 @@ export type Phase = "lobby" | "countdown" | "playing" | "ended";
 
 export interface LobbyPlayer {
   id: string;
+  /** Small per-match number standing for the id in binary snapshots. */
+  slot?: number;
   name: string;
   team: number;
   ready: boolean;
