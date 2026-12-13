@@ -6,7 +6,7 @@ import {
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
   jumpVelocity,
-  maxHealthFor,
+  maxHealthFor, SPRAY, sprayHit,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
@@ -16,6 +16,7 @@ import { Avatar, FFA_ENEMY, TEAM_COLORS, buildMap, buildProps } from "./world.ts
 import { applyAtmosphere, ATMO, type Particles } from "./atmosphere.ts";
 import { loadAssets } from "./assets.ts";
 import { WorldFx } from "./worldfx.ts";
+import { Sprays } from "./sprays.ts";
 import { Radar } from "./radar.ts";
 import { announcer } from "./announcer.ts";
 import { emptyMatchStats, type MatchStats } from "./profile.ts";
@@ -188,6 +189,7 @@ export class Game {
     if (this.touch) { this.touch.root.hidden = true; this.hud.root.appendChild(this.touch.root); }
     this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId), this.quality.lights > 0);
     this.scene.add(this.worldFx.root);
+    this.scene.add(this.sprays.root);
     void loadAssets().then(() => {
       if (!this.running) return;
       const props = buildProps(this.map);
@@ -239,6 +241,7 @@ export class Game {
       if (kb.is("inspect", e.code)) this.viewmodel.inspect();
       if (kb.is("ping", e.code)) this.ping();
       if (kb.is("chat", e.code)) this.toggleChat();
+      if (kb.is("spray", e.code)) this.spray();
       if (this.chatOpen && /^Digit[1-8]$/.test(e.code)) { this.say(Number(e.code.slice(5)) - 1); return; }
       if (kb.is("tactical", e.code)) this.tacticalPressed = true;
       if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
@@ -340,6 +343,7 @@ export class Game {
     if (p.pressed(PAD.R3)) this.meleePressed = true;
     if (p.pressed(PAD.UP)) this.ping();
     if (p.pressed(PAD.RIGHT)) this.viewmodel.inspect();
+    if (p.pressed(PAD.LEFT)) this.spray();
     // Click the left stick to sprint; it stays on until you let go of the stick. Click again for tactical sprint.
     if (p.pressed(PAD.L3)) this.padSprint = true;
     if (Math.hypot(p.moveX, p.moveY) < 0.3) this.padSprint = false;
@@ -621,6 +625,12 @@ export class Game {
       case "mark":
         this.addMark(e.by, e.at, e.enemy);
         break;
+      case "spray": {
+        this.sprays.add(e.by, e.card, this.playerName(e.by), e.at, e.n);
+        const d = Math.hypot(e.at.x - this.move.pos.x, e.at.z - this.move.pos.z);
+        if (d < 25) this.sfx.spray(Math.max(0.15, 1 - d / 25));
+        break;
+      }
       case "say": {
         const ally = MODES[this.mode].teams && e.team === this.teamOf(this.myId);
         const who = `<b class="${ally || e.by === this.myId ? "ally" : "enemy"}">${esc(this.playerName(e.by))}</b>`;
@@ -747,6 +757,19 @@ export class Game {
   private lastPing = -9;
 
   /** Ping what is under the crosshair: an enemy in sight if there is one, otherwise the spot you are looking at. */
+  private sprays = new Sprays();
+  private lastSpray = -99;
+  /** Tag the wall you're looking at with your calling card emblem. */
+  spray() {
+    if (!this.alive || this.phase !== "playing" || this.killcam || this.chatOpen) return;
+    const now = performance.now() / 1000;
+    if (now - this.lastSpray < SPRAY.cooldown) { this.hud.message(`Spray ready in ${Math.ceil(SPRAY.cooldown - (now - this.lastSpray))}`, 1); return; }
+    const eye = { x: this.move.pos.x, y: this.move.pos.y + eyeHeight(this.move), z: this.move.pos.z };
+    if (!sprayHit(eye, lookDir(this.yaw, this.pitch), this.map.boxes)) { this.hud.message("Get closer to a wall to spray", 1); return; }
+    this.lastSpray = now;
+    this.conn.send({ t: "spray" });
+  }
+
   private ping() {
     if (!MODES[this.mode].teams || !this.alive || this.phase !== "playing" || this.killcam) return;
     const now = performance.now() / 1000;
@@ -1046,6 +1069,7 @@ export class Game {
       this.checkLastAlive();
     }
     this.worldFx.update(this.world, dt);
+    this.sprays.update(dt);
     this.updateDamageNumbers(dt);
     this.updateMarks(dt);
     this.tips.update(dt, this.phase === "playing" && this.alive && !this.killcam);
@@ -1262,6 +1286,7 @@ export class Game {
   dispose() {
     this.running = false;
     this.tips.dispose();
+    this.sprays.dispose();
     for (const n of this.dmgNums) n.el.remove();
     this.dmgNums = [];
     cancelAnimationFrame(this.raf);

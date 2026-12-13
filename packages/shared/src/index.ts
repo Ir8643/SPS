@@ -16,3 +16,4 @@ export * from "./streaks.ts";
 export * from "./hotzone.ts";
 export * from "./snapcodec.ts";
 export * from "./attachments.ts";
+export * from "./spray.ts";
