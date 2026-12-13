@@ -9,8 +9,8 @@ describe("roster", () => {
     const expected: Partial<Record<WeaponId, number>> = { vanta: 375, kestrel: 387, tallis: 327, wisp: 333, hornet: 327, ratchet: 379, bulwark: 369, grinder: 343 };
     for (const [id, ms] of Object.entries(expected)) expect(Math.round(closeTtk(weapon(id as WeaponId)))).toBe(ms);
   });
-  it("has 17 guns plus the knife", () => {
-    expect(Object.keys(WEAPONS).length).toBe(18);
+  it("has 18 guns plus the knife", () => {
+    expect(Object.keys(WEAPONS).length).toBe(19);
   });
 });
 
@@ -60,5 +60,14 @@ describe("traceShot", () => {
     const wall = { min: { x: -2, y: 0, z: -5 }, max: { x: 2, y: 3, z: -4 } };
     const hit = traceShot({ x: 0, y: 1.2, z: 0 }, { x: 0, y: 0, z: -1 }, [target], [wall], 100);
     expect(hit.id).toBeNull();
+  });
+});
+
+describe("Warden .357", () => {
+  it("kills in three body shots up close and two headshots", () => {
+    const w = weapon("warden");
+    expect(w.damage[0] * 2).toBeLessThan(150);
+    expect(w.damage[0] * 3).toBeGreaterThanOrEqual(150);
+    expect(w.damage[0] * w.headMult * 2).toBeGreaterThanOrEqual(150);
   });
 });
