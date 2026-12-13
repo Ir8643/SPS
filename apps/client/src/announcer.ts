@@ -2,7 +2,8 @@
 export type Line =
   | "start" | "lead" | "lost" | "double" | "triple" | "multi" | "streak3" | "streak5" | "streak7"
   | "headshot" | "lastkill" | "win" | "lose" | "draw" | "revenge" | "firstblood"
-  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "overdriveFriendly" | "overdriveEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost";
+  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "overdriveFriendly" | "overdriveEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost"
+  | "roundWon" | "roundLost" | "roundDraw" | "lastAlive";
 
 const TEXT: Record<Line, string[]> = {
   start: ["Lock and load.", "Match live. Move up."],
@@ -30,6 +31,10 @@ const TEXT: Record<Line, string[]> = {
   zoneMoved: ["Zone is moving. Reposition."],
   zoneOurs: ["Zone secured."],
   zoneLost: ["They have the zone. Take it back."],
+  roundWon: ["Round is ours.", "Squad wiped. Round won."],
+  roundLost: ["We lost the round. Reset."],
+  roundDraw: ["Round drawn."],
+  lastAlive: ["You are the last one standing. Make it count."],
 };
 
 export class Announcer {

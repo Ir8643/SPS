@@ -636,6 +636,14 @@ export class Game {
       case "msg":
         this.hud.killfeed(`<span class="weap">${esc(e.text)}</span>`);
         break;
+      case "round": {
+        const mine = this.latest?.find((p) => p.id === this.myId)?.team ?? 0;
+        if (e.start) { this.hud.medal(`Round ${e.start}`, "Fight"); this.lastAliveSaid = false; this.sfx.streak(true); }
+        else if (e.winner === null || e.winner === undefined) { this.hud.medal("Round drawn"); announcer.say("roundDraw"); }
+        else if (e.winner === mine) { this.hud.medal("Round won", `${this.teamScore[mine as 0 | 1]} of ${MODES[this.mode].scoreLimit}`); announcer.say("roundWon"); this.sfx.streak(true); }
+        else { this.hud.medal("Round lost"); announcer.say("roundLost"); this.sfx.streak(false); }
+        break;
+      }
     }
   }
 
@@ -1012,6 +1020,7 @@ export class Game {
     } else {
       this.renderRemotes(dt);
       this.updateSpectate();
+      this.checkLastAlive();
     }
     this.worldFx.update(this.world, dt);
     this.updateDamageNumbers(dt);
@@ -1102,6 +1111,21 @@ export class Game {
   private killcam: { killer: string; t: number; end: number } | null = null;
   /** Elimination: the teammate whose view we follow while out of the round. */
   private spectating: string | null = null;
+  private lastAliveSaid = false;
+
+  /** Elimination: tell the last player standing on a team, once a round. */
+  private checkLastAlive() {
+    if (this.mode !== "elimination" || !this.alive || this.lastAliveSaid || this.phase !== "playing") return;
+    const me = this.latest?.find((p) => p.id === this.myId);
+    if (!me) return;
+    const team = (this.latest ?? []).filter((p) => p.team === me.team);
+    const enemies = (this.latest ?? []).filter((p) => p.team !== me.team && p.alive);
+    if (team.length > 1 && enemies.length && team.every((p) => p.id === this.myId || !p.alive)) {
+      this.lastAliveSaid = true;
+      this.hud.medal("Last one standing", `${enemies.length} left`);
+      announcer.say("lastAlive");
+    }
+  }
 
   /** Who is standing on each team, for the Elimination pips (own team first). */
   private aliveByTeam(myTeam: number) {
