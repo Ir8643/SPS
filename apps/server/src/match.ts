@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
+  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, JUGG, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -50,6 +50,18 @@ export class Match extends DurableObject<Env> {
   private tod: TimeOfDay = "default";
   private hardcore = false;
   private length: MatchLength = "normal";
+  /** Juggernaut mode: who carries it (null until the next kill decides). */
+  private jugg: string | null = null;
+  private isJugg(p: Player) { return this.mode === "juggernaut" && this.jugg === p.id; }
+  /** Hand the Juggernaut to a player: full armour and the big gun. */
+  private makeJugg(p: Player) {
+    const old = this.jugg ? this.players.get(this.jugg) : undefined;
+    if (old) old.level = 0;
+    this.jugg = p.id;
+    p.level = 1;
+    if (p.alive) { this.equip(p); p.hp = JUGG.hp; }
+    this.events.push({ e: "msg", text: `${p.name} is the Juggernaut` });
+  }
   private limits() { return modeLimits(this.mode, this.length); }
   private botSkill: BotSkill = "normal";
   /** Shown in the match browser and offered to quick play. */
@@ -154,6 +166,7 @@ export class Match extends DurableObject<Env> {
     const p = this.players.get(id);
     if (!p) return;
     this.players.delete(id);
+    if (this.jugg === id) this.jugg = null;
     if (this.phase === "playing") this.events.push({ e: "msg", text: `${p.name} left` });
     const humans = [...this.players.values()].filter((x) => !x.bot);
     if (humans.length === 0) {
@@ -332,7 +345,7 @@ export class Match extends DurableObject<Env> {
       case "removeBot": {
         if (!this.isHost(p)) return;
         const bot = [...this.players.values()].reverse().find((x) => x.bot);
-        if (bot) { this.players.delete(bot.id); this.broadcastLobby(); }
+        if (bot) { this.players.delete(bot.id); if (this.jugg === bot.id) this.jugg = null; this.broadcastLobby(); }
         break;
       }
       case "ping":
@@ -360,6 +373,12 @@ export class Match extends DurableObject<Env> {
     }
     // Parkour is a race against the clock: no bots.
     if (this.mode === "parkour") for (const [id, b] of this.players) if (b.bot) this.players.delete(id);
+    if (this.mode === "juggernaut") {
+      const list = [...this.players.values()];
+      const first = list[Math.floor(Math.random() * list.length)];
+      this.jugg = first?.id ?? null;
+      if (first) first.level = 1;
+    }
     if (this.mode === "infected") {
       const list = [...this.players.values()];
       const first = list[Math.floor(Math.random() * list.length)];
@@ -413,6 +432,8 @@ export class Match extends DurableObject<Env> {
       p.weapon = newWeaponState([w, "knife"]);
     } else if (this.mode === "infected" && p.team === 1) {
       p.weapon = newWeaponState(["knife", "knife"]);
+    } else if (this.isJugg(p)) {
+      p.weapon = newWeaponState([JUGG.weapon, "knife"]);
     } else if (this.mode === "oneshot") {
       // One round in the gun, nothing in reserve: kills earn more.
       p.weapon = newWeaponState([ONESHOT.weapon, ONESHOT.knife]);
@@ -456,6 +477,7 @@ export class Match extends DurableObject<Env> {
     // The infected carry only a knife and a tactical.
     if (this.mode === "infected" && p.team === 1) { p.lethalN = 0; p.hp = INFECTED_HP; }
     if (this.mode === "oneshot" || this.mode === "parkour") { p.lethalN = 0; p.tacticalN = 0; }
+    if (this.isJugg(p)) p.hp = JUGG.hp;
     p.weapon.reserve = p.weapon.reserve.map((r) => Math.round(r * p.mods.reserveMult)) as [number, number];
     void keepLevel;
   }
@@ -526,7 +548,7 @@ export class Match extends DurableObject<Env> {
       }
       for (const input of batch) this.simulate(p, input, frozen);
 
-      const maxHp = this.mode === "infected" && p.team === 1 ? INFECTED_HP : PLAYER.maxHealth;
+      const maxHp = this.mode === "infected" && p.team === 1 ? INFECTED_HP : this.isJugg(p) ? JUGG.hp : PLAYER.maxHealth;
       const pm = this.modsOf(p);
       if (p.alive && !this.hardcore && now - p.lastDamageAt > pm.regenDelay && p.hp < maxHp) {
         p.hp = Math.min(maxHp, p.hp + pm.regenRate * TICK_SECONDS);
@@ -571,7 +593,7 @@ export class Match extends DurableObject<Env> {
     const mods = this.modsOf(p);
     const stunned = p.stunUntil > this.now;
     p.move = stepMovement(p.move, input, TICK_SECONDS, {
-      boxes: this.map.boxes, pads: this.map.pads, zips: this.map.zips, speedMult: w.moveMult * mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1), ads: p.weapon.ads > 0.5, canMove,
+      boxes: this.map.boxes, pads: this.map.pads, zips: this.map.zips, speedMult: w.moveMult * mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1) * (this.isJugg(p) ? JUGG.speed : 1), ads: p.weapon.ads > 0.5, canMove,
     });
     if (canMove) {
       if (input.lethal && !p.prevLethal && p.lethalN > 0) { p.lethalN--; this.throwGear(p, input, p.lethal); }
@@ -731,13 +753,16 @@ export class Match extends DurableObject<Env> {
       if (left.length === 1) this.events.push({ e: "msg", text: `${left[0]!.name} is the last survivor!` });
     }
     if (by === victim) {
+      // A Juggernaut who dies by their own hand drops it: the next kill takes it.
+      if (this.isJugg(victim)) { this.jugg = null; victim.level = 0; this.events.push({ e: "msg", text: "The Juggernaut fell. Next kill takes it!" }); }
+      if (this.mode === "juggernaut") return;
       if (!this.teams) by.score = Math.max(0, by.score - 1);
       if (this.mode === "ffa") by.level = by.score;
       return;
     }
     by.kills++;
     by.streak++;
-    const streaks = this.mode !== "oneshot";
+    const streaks = this.mode !== "oneshot" && this.mode !== "juggernaut";
     if (streaks && by.streak === STREAKS.pulse.kills) this.callPulse(by);
     if (streaks && by.streak === STREAKS.sentry.kills) this.callSentry(by);
     if (streaks && by.streak === STREAKS.mortar.kills) this.callMortar(by);
@@ -765,6 +790,10 @@ export class Match extends DurableObject<Env> {
         by.score++;
         // The HUD reads level for solo modes.
         by.level = by.score;
+        break;
+      case "juggernaut":
+        if (this.isJugg(by)) by.score++;
+        else if (this.isJugg(victim) || !this.jugg || !this.players.has(this.jugg)) this.makeJugg(by);
         break;
       case "oneshot": {
         by.score += 100;
@@ -1158,7 +1187,8 @@ export class Match extends DurableObject<Env> {
       score: p.score,
       level: this.mode === "teamgungame" ? this.teamScore[p.team as 0 | 1] : p.level,
       ping: p.bot ? 0 : p.ping,
-      loud: this.now - p.lastShotAt < 1.6 && !p.mods.ghost,
+      // The Juggernaut is always on everyone's radar.
+      loud: (this.now - p.lastShotAt < 1.6 && !p.mods.ghost) || this.isJugg(p),
       zip: p.move.zip >= 0,
     }));
     const events = this.events;

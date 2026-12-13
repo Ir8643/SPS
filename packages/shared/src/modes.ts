@@ -1,4 +1,4 @@
-export type ModeId = "tdm" | "ffa" | "range" | "harvest" | "hotzone" | "gungame" | "teamgungame" | "slipstream" | "infected" | "elimination" | "oneshot" | "parkour";
+export type ModeId = "tdm" | "ffa" | "range" | "harvest" | "hotzone" | "gungame" | "teamgungame" | "slipstream" | "infected" | "elimination" | "oneshot" | "parkour" | "juggernaut";
 
 export interface ModeInfo {
   id: ModeId;
@@ -21,6 +21,7 @@ export const MODES: Record<ModeId, ModeInfo> = {
   elimination: { id: "elimination", name: "Elimination", teams: true, scoreLimit: 4, timeLimit: 900, blurb: "No respawns. Wipe the other team to win the round. First to 4 rounds. The dead spectate their team." },
   oneshot: { id: "oneshot", name: "One Shot", teams: false, scoreLimit: 0, timeLimit: 480, blurb: "Everyone gets a Warden .357 with one round and a knife. Every hit kills. A kill earns a round. Three lives: last one standing wins." },
   parkour: { id: "parkour", name: "Parkour", teams: false, scoreLimit: 0, timeLimit: 1800, blurb: "Race the checkpoint rings: pads, ziplines and mantles. Beat your best time. No damage, no bots. R restarts the run." },
+  juggernaut: { id: "juggernaut", name: "Juggernaut", teams: false, scoreLimit: 15, timeLimit: 600, blurb: "One player is the Juggernaut: 450 health, a belt-fed gun, always on radar. Only the Juggernaut scores, a point a kill. Kill the Juggernaut to take over. First to 15." },
   slipstream: { id: "slipstream", name: "Slipstream", teams: true, scoreLimit: 60, timeLimit: 480, blurb: "TDM where kills while sliding, in the air or after a mantle count double. First to 60." },
 };
 /** Lobby option: shorter or longer matches. Scales the time limit and, where it makes sense, the score limit. */
@@ -44,6 +45,9 @@ export function modeLimits(mode: ModeId, length: MatchLength = "normal"): { scor
     timeLimit: Math.max(60, Math.round((info.timeLimit * k) / 30) * 30),
   };
 }
+
+/** Juggernaut: health, speed and the gun the Juggernaut carries. */
+export const JUGG = { hp: 450, speed: 0.95, weapon: "bulwark" } as const;
 
 /** One Shot: lives per player, and the gun everyone carries. */
 export const ONESHOT = { lives: 3, weapon: "warden", knife: "knife" } as const;
