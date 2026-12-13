@@ -62,7 +62,7 @@ export class Radar {
     }
   }
 
-  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false, zone: { x: number; z: number; r: number; owner: number } | null = null, cores: Array<{ p: [number, number, number]; team: number }> = [], marks: Array<{ x: number; z: number; enemy: boolean }> = []) {
+  draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false, zone: { x: number; z: number; r: number; owner: number } | null = null, cores: Array<{ p: [number, number, number]; team: number }> = [], marks: Array<{ x: number; z: number; enemy: boolean }> = [], sentries: Array<{ p: [number, number, number]; team: number; owner: string }> = []) {
     const c = this.ctx, S = SIZE * devicePixelRatio, k = this.scale;
     c.clearRect(0, 0, S, S);
     c.save();
@@ -98,6 +98,16 @@ export class Radar {
       const x = (core.p[0] + this.map.half) * k + 2, y = (core.p[2] + this.map.half) * k + 2, r = 3.5 * devicePixelRatio;
       c.fillStyle = core.team === myTeam ? "#93c5fd" : PAL.enemy;
       c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fill();
+    }
+    // Sentries as small squares; they are loud, so enemy ones always show.
+    for (const s of sentries) {
+      const x = (s.p[0] + this.map.half) * k + 2, y = (s.p[2] + this.map.half) * k + 2, r = 3 * devicePixelRatio;
+      const ours = teams ? s.team === myTeam : s.owner === myId;
+      c.fillStyle = ours ? "#93c5fd" : PAL.enemy;
+      c.fillRect(x - r, y - r, r * 2, r * 2);
+      c.strokeStyle = "rgba(0,0,0,0.6)";
+      c.lineWidth = devicePixelRatio;
+      c.strokeRect(x - r, y - r, r * 2, r * 2);
     }
     // Team pings as rings.
     for (const m of marks) {

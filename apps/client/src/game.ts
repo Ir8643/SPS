@@ -146,6 +146,7 @@ export class Game {
   /** Hardcore: low health and a stripped HUD. */
   setHardcore(on: boolean) {
     this.hud.maxHp = maxHealthFor(on);
+    this.hud.tag = on ? " &middot; Hardcore" : "";
     this.hp = Math.min(this.hp, this.hud.maxHp);
     document.body.classList.toggle("hardcore", on);
   }
@@ -1086,7 +1087,7 @@ export class Game {
     const myTeam = this.teamOf(this.myId);
     const pulse = (this.world?.pulses ?? []).some((p) => (MODES[this.mode].teams ? p.team === myTeam : p.owner === this.myId));
     const zone = this.world?.zone ?? null;
-    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone, this.world?.cores ?? [], this.radarMarks());
+    this.radar.draw({ x: this.move.pos.x, z: this.move.pos.z, yaw: this.yaw }, this.latest, this.myId, myTeam, MODES[this.mode].teams, pulse, zone, this.world?.cores ?? [], this.radarMarks(), this.world?.sentries ?? []);
     if (zone) {
       const inZone = Math.hypot(this.move.pos.x - zone.x, this.move.pos.z - zone.z) < zone.r;
       const state = zone.owner === 2 ? "Contested" : zone.owner === -1 ? "Neutral" : zone.owner === myTeam ? "Held by your team" : "Enemy holds it";
@@ -1259,6 +1260,7 @@ export class Game {
     this.radar.canvas.remove();
     document.body.classList.remove("hardcore");
     this.hud.maxHp = PLAYER.maxHealth;
+    this.hud.tag = "";
     this.touch?.dispose();
     this.stopAmbience();
     for (const el of this.plateEls.values()) el.remove();
