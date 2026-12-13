@@ -27,7 +27,7 @@ export interface GameMap {
   credit?: string;
 }
 
-export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard" | "foundry";
+export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard" | "foundry" | "rooftops";
 
 const b = (x: number, z: number, w: number, d: number, h: number, y = 0, kind: Box["kind"] = "cover", color?: number): Box => ({
   min: { x: x - w / 2, y, z: z - d / 2 },
@@ -345,5 +345,71 @@ const foundry: GameMap = {
   ],
 };
 
-export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard, foundry };
+const C_BRICK = 0x8a4b3c, C_BRICK2 = 0x6d5a4e, C_ROOF = 0x4a4d52, C_AC = 0x9aa1a8;
+
+/** Rooftops: two levels. Alleys on the ground, flat roofs above joined by planks; AC units and crates are the stairs. */
+const rooftops = propMap({
+  id: "rooftops", name: "Rooftops", half: 28, sky: 0x8fa7c4, ground: 0x4c4a48, credit: TOON,
+  boxes: [
+    ...perimeter(28, 10, C_DARK),
+    ...mirrored([
+      // Corner blocks (roof at 5 m) and the small block in front of each spawn (roof at 5 m).
+      b(-17, -12, 12, 10, 5, 0, "wall", C_BRICK),
+      b(17, -12, 12, 10, 5, 0, "wall", C_BRICK2),
+      b(0, -12, 5, 6, 4, 0, "wall", C_BRICK2),
+      // Low side blocks by mid (roof at 4 m).
+      b(-21, 0, 8, 4, 4, 0, "wall", C_BRICK),
+      // Planks between roofs.
+      b(-6.75, -12, 8.5, 1.6, 0.3, 4.7, "platform", C_WOOD),
+      b(0, -5.6, 1.6, 6.8, 0.3, 3.7, "platform", C_WOOD),
+      b(-20, -4.5, 1.6, 5, 0.3, 4.7, "platform", C_WOOD),
+      // Stairs up: AC units and crates in two steps, then mantle onto the roof.
+      b(-19, -17.6, 1.6, 1.2, 3.2, 0, "cover", C_AC),
+      b(-17.4, -17.6, 1.6, 1.2, 1.6, 0, "crate", C_WOOD),
+      b(-10.4, -9, 1.2, 1.6, 3.2, 0, "cover", C_AC),
+      b(-10.4, -10.6, 1.2, 1.6, 1.6, 0, "crate", C_WOOD),
+      b(19, -17.6, 1.6, 1.2, 3.2, 0, "cover", C_AC),
+      b(17.4, -17.6, 1.6, 1.2, 1.6, 0, "crate", C_WOOD),
+      b(-5.6, -2.2, 1.2, 1.4, 1.6, 0, "crate", C_WOOD),
+      b(-5.6, -0.8, 1.2, 1.4, 3.2, 0, "cover", C_AC),
+      b(-5.6, 0.6, 1.2, 1.4, 4.6, 0, "cover", C_AC),
+      // Roof cover: parapets facing mid and AC units.
+      b(-17, -7.4, 7, 0.4, 1.1, 5, "cover", C_ROOF),
+      b(17, -7.4, 4, 0.4, 1.1, 5, "cover", C_ROOF),
+      b(13, -14, 1.6, 1.6, 1.3, 5, "cover", C_AC),
+      b(-1.2, -13.6, 1.6, 1.4, 1.3, 4, "cover", C_AC),
+      b(0, -2.7, 4, 0.4, 1.1, 6, "cover", C_ROOF),
+      // Alley cover on the ground.
+      b(-7.5, -20, 1.3, 1.3, 1.3, 0, "crate", C_WOOD),
+      b(7.5, -6, 3, 1, 1.15, 0, "cover", C_CONCRETE),
+      b(-13, -3.5, 1.3, 1.3, 1.3, 0, "crate", C_WOOD),
+      b(11, -3, 1.3, 1.3, 1.3, 0, "crate", C_WOOD),
+      b(11, -3, 1.3, 1.3, 1.3, 1.3, "crate", C_WOOD),
+      // Spawn cover.
+      b(0, -22, 6, 1, 1.2, 0, "cover", C_CONCRETE),
+    ]),
+    // The tall block in the middle (roof at 6 m).
+    b(0, 0, 10, 4.4, 6, 0, "wall", C_BRICK),
+  ],
+  zones: [
+    // Live wires spilling from a broken AC unit on each side roof.
+    { kind: "shock", min: { x: -23, z: -1 }, max: { x: -21.4, z: 1 }, dps: 60, y: 4 },
+    { kind: "shock", min: { x: 21.4, z: -1 }, max: { x: 23, z: 1 }, dps: 60, y: 4 },
+  ],
+  spawns: [
+    [{ x: -6, y: 0, z: -25 }, { x: 0, y: 0, z: -25 }, { x: 6, y: 0, z: -25 }, { x: -14, y: 0, z: -25 }, { x: 14, y: 0, z: -25 }, { x: -9, y: 0, z: -22 }],
+    [{ x: 6, y: 0, z: 25 }, { x: 0, y: 0, z: 25 }, { x: -6, y: 0, z: 25 }, { x: 14, y: 0, z: 25 }, { x: -14, y: 0, z: 25 }, { x: 9, y: 0, z: 22 }],
+  ],
+}, [
+  ...mirrorProps([
+    { id: "props:TrashContainer", x: -7.5, z: -9, rot: 1 },
+    { id: "props:CardboardBoxes_3", x: 8.5, z: -19 },
+    { id: "props:StreetLight", x: -25, z: -20 },
+    { id: "props:WaterTank_Floor", x: 20, z: -11, y: 5 },
+    { id: "props:Pallet", x: -14, z: -19.5 },
+    { id: "props:ExplodingBarrel", x: 25.5, z: -4 },
+  ]),
+]);
+
+export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard, foundry, rooftops };
 export const MAP_IDS = Object.keys(MAPS) as MapId[];
