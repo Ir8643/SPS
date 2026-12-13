@@ -196,9 +196,26 @@ function startGame(mode: LobbyState["mode"], map: LobbyState["map"]) {
 }
 
 let lastCountdown = -1;
+let myVote: string | null = null;
+/** Next-map vote on the end screen. */
+function renderVote(l: LobbyState) {
+  const box = $("end-vote");
+  if (!l.vote) { box.innerHTML = ""; myVote = null; return; }
+  const total = l.vote.counts.reduce((a, b) => a + b, 0) || 1;
+  box.innerHTML = `<h3>Vote for the next map</h3><div class="votes">${l.vote.options.map((m, i) =>
+    `<button class="vote${myVote === m ? " on" : ""}" data-map="${m}"><b>${esc(MAPS[m].name)}</b>${m === l.map ? '<span class="muted">play again</span>' : ""}<i style="width:${(100 * l.vote!.counts[i]!) / total}%"></i><span class="n">${l.vote!.counts[i]}</span></button>`).join("")}</div>`;
+  for (const b of box.querySelectorAll<HTMLButtonElement>("button.vote")) b.onclick = () => {
+    myVote = b.dataset.map!;
+    conn?.send({ t: "vote", map: myVote as LobbyState["map"] });
+    sfx.click();
+    renderVote(l);
+  };
+}
+
 function updateLobby(l: LobbyState) {
   const prev = lobby;
   lobby = l;
+  renderVote(l);
   if (game) {
     game.phase = l.phase;
     for (const p of l.players) { game.names.set(p.id, p.name); game.cards.set(p.id, p.card ?? "dawn"); }

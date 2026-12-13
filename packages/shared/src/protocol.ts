@@ -40,6 +40,8 @@ export interface LobbyState {
   players: LobbyPlayer[];
   /** Seconds left in countdown or end screen. */
   timer: number;
+  /** Next-map vote, shown on the end screen. */
+  vote?: { options: MapId[]; counts: number[] };
 }
 
 /** Compact per-player state sent in every snapshot. */
@@ -118,6 +120,7 @@ export type ClientMessage =
   | { t: "ready"; ready: boolean }
   | { t: "config"; mode?: ModeId; map?: MapId }
   | { t: "start" }
+  | { t: "vote"; map: MapId }
   | { t: "addBot" }
   | { t: "removeBot" }
   | { t: "ping"; c: number; rtt?: number };
