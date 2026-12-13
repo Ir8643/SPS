@@ -2,7 +2,7 @@ import "./style.css";
 import {
   PERKS, PERK_TIERS, validPerks, type PerkId,
   GEAR, LETHAL_IDS, TACTICAL_IDS, type GearId, type LethalId, type TacticalId,
-  MAPS, MAP_IDS, MODES, MODE_IDS, modeLimits, MATCH_LENGTHS, type MatchLength, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
+  MAPS, MAP_IDS, MODES, MODE_IDS, MODE_GROUPS, modeLimits, MATCH_LENGTHS, type MatchLength, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
   sourceName, type KillSource, type LobbyState, type TimeOfDay, type BotSkill, type ModeId, type MapId, type MatchResult, type ServerMessage, type WeaponId,
 } from "@sps/shared";
 import { Sfx } from "./audio.ts";
@@ -333,6 +333,8 @@ function updateLobby(l: LobbyState) {
   if (l.phase === "lobby" && l.autoStart !== undefined) startAutoCountdown(l.autoStart); else startAutoCountdown(null);
   $<HTMLInputElement>("listed").disabled = l.phase !== "lobby";
   modeSel.value = l.mode;
+  // Parkour only runs on maps with a course.
+  for (const o of mapSel.options) o.disabled = l.mode === "parkour" && !MAPS[o.value as MapId].course;
   mapSel.value = l.map;
   todSel.value = l.tod ?? "default";
   $("map-credit").textContent = MAPS[l.map].credit ? `Map built from ${MAPS[l.map].credit}` : "";
@@ -359,7 +361,7 @@ function updateLobby(l: LobbyState) {
 // Start fetching the models while the player is in the menus.
 void loadAssets();
 
-$<HTMLSelectElement>("mode").innerHTML = MODE_IDS.map((id) => `<option value="${id}">${MODES[id].name}</option>`).join("");
+$<HTMLSelectElement>("mode").innerHTML = MODE_GROUPS.map((g) => `<optgroup label="${g.name}">${g.modes.map((id) => `<option value="${id}">${MODES[id].name}</option>`).join("")}</optgroup>`).join("");
 $<HTMLSelectElement>("map").innerHTML = MAP_IDS.map((id) => `<option value="${id}">${MAPS[id].name}</option>`).join("");
 $<HTMLSelectElement>("mode").onchange = (e) => conn?.send({ t: "config", mode: (e.target as HTMLSelectElement).value as LobbyState["mode"] });
 $<HTMLInputElement>("listed").onchange = (e) => conn?.send({ t: "config", listed: (e.target as HTMLInputElement).checked });

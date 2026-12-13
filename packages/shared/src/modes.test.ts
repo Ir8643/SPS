@@ -11,3 +11,11 @@ describe("match length", () => {
     expect(modeLimits("range", "short").timeLimit).toBe(MODES.range.timeLimit);
   });
 });
+
+describe("mode groups", () => {
+  it("list every mode exactly once", async () => {
+    const { MODE_GROUPS, MODE_IDS } = await import("./modes.ts");
+    const listed = MODE_GROUPS.flatMap((g) => g.modes);
+    expect([...listed].sort()).toEqual([...MODE_IDS].sort());
+  });
+});
