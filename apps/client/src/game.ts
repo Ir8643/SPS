@@ -163,6 +163,8 @@ export class Game {
     private readonly onPause: () => void,
   ) {
     this.map = MAPS[mapId];
+    // One Shot has no gear or streaks: hide their HUD.
+    document.body.classList.toggle("oneshot", mode === "oneshot");
     this.mods = perkMods(validPerks(settings.perks));
     this.quality = resolveQuality(settings.quality);
     this.dynRes = new DynamicResolution(this.quality);
@@ -589,7 +591,7 @@ export class Game {
         if (e.killer === this.myId && e.victim !== this.myId) this.onMyKill(e.victim, e.headshot);
         if (e.killer === this.myId && e.victim !== this.myId) {
           this.sfx.kill();
-          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : this.mode === "ffa" ? "+1" : this.mode === "harvest" ? "+50" : this.mode === "infected" ? (this.teamOf(this.myId) === 1 ? "INFECTED +100" : "+50") : "+100";
+          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : this.mode === "ffa" ? "+1" : this.mode === "oneshot" ? "+1 ROUND" : this.mode === "harvest" ? "+50" : this.mode === "infected" ? (this.teamOf(this.myId) === 1 ? "INFECTED +100" : "+50") : "+100";
           this.hud.popup(e.headshot ? `${pts} HEADSHOT` : pts);
         }
         if (e.victim === this.myId && e.killer !== this.myId && this.settings.killcam !== false) this.startKillcam(e.killer);
@@ -683,6 +685,7 @@ export class Game {
   tense(): boolean {
     const m = MODES[this.mode];
     if (this.phase !== "playing") return false;
+    if (this.mode === "oneshot") return this.latest.filter((p) => p.level > 0).length <= 2 || (this.timeLeft > 0 && this.timeLeft <= 60);
     if (this.mode === "infected") return this.teamScore[0] <= 1 || (this.timeLeft > 0 && this.timeLeft <= 45);
     if (this.timeLeft > 0 && this.timeLeft <= 60) return true;
     const top = m.teams ? Math.max(...this.teamScore) : Math.max(0, ...this.latest.map((p) => p.level));
@@ -1099,13 +1102,13 @@ export class Game {
       const m = Math.floor(zone.next / 60), sec = Math.floor(zone.next % 60);
       this.hud.zone(`<b>HOTZONE</b> ${state}${inZone ? " &middot; <span style=\"color:#facc15\">YOU'RE IN</span>" : ""} &middot; moves in ${m}:${String(sec).padStart(2, "0")}`, zone.owner === -1 ? "" : zone.owner === 2 ? "contested" : zone.owner === myTeam ? "ally" : "enemy");
     } else this.hud.zone("", "");
-    const next = nextStreak(this.streak);
+    const next = this.mode === "oneshot" ? null : nextStreak(this.streak);
     this.hud.streak(next ? `${next.name} ${this.streak}/${next.kills}` : "");
     this.nameplates();
     this.trackScore();
     if (this.phase === "playing" && this.lastPhase !== "playing") announcer.say("start");
     this.lastPhase = this.phase;
-    this.hud.scoreline(this.mode, me?.team ?? 0, this.teamScore, this.timeLeft, me, leader, this.mode === "elimination" ? this.aliveByTeam(me?.team ?? 0) : undefined);
+    this.hud.scoreline(this.mode, me?.team ?? 0, this.teamScore, this.timeLeft, me, leader, this.mode === "elimination" ? this.aliveByTeam(me?.team ?? 0) : undefined, this.mode === "oneshot" ? this.latest.filter((p) => p.level > 0).length : undefined);
     const moving = speed > 1;
     const hip = w.hipSpread * this.mods.hipSpreadMult;
     const cone = (hip + (w.adsSpread - hip) * this.weapon.ads) * (moving && this.weapon.ads < 0.5 ? 1.4 : 1);
@@ -1114,7 +1117,7 @@ export class Game {
     this.hud.scoped(scoped);
     this.hud.scoreboard(this.showBoard || this.phase === "ended", this.mode, this.latest, this.names, this.myId);
     if (!this.alive && this.phase === "playing" && this.respawnIn > 0) {
-      if (this.respawnIn > 999) this.hud.message(this.spectating ? `Spectating ${esc(this.playerName(this.spectating))} &middot; click or Space for next` : "Eliminated &middot; waiting for the next round", 0.2);
+      if (this.respawnIn > 999) this.hud.message(this.spectating ? `Spectating ${esc(this.playerName(this.spectating))} &middot; click or Space for next` : this.mode === "oneshot" ? "Out of lives" : "Eliminated &middot; waiting for the next round", 0.2);
       else this.hud.message(`Respawning in ${Math.ceil(this.respawnIn)}`, 0.2);
     }
     this.hud.debugInfo(this.showDebug
@@ -1163,7 +1166,8 @@ export class Game {
   private spectateTargets(): string[] {
     const me = this.latest?.find((p) => p.id === this.myId);
     if (!me) return [];
-    return (this.latest ?? []).filter((p) => p.id !== this.myId && p.alive && p.team === me.team).map((p) => p.id).sort();
+    const solo = !MODES[this.mode].teams;
+    return (this.latest ?? []).filter((p) => p.id !== this.myId && p.alive && (solo || p.team === me.team)).map((p) => p.id).sort();
   }
 
   /** Move to the next living teammate. */
@@ -1176,7 +1180,7 @@ export class Game {
 
   /** Follow a teammate's eyes while out of an Elimination round. */
   private updateSpectate() {
-    const out = this.mode === "elimination" && !this.alive && this.phase === "playing" && this.respawnIn > 999;
+    const out = (this.mode === "elimination" || this.mode === "oneshot") && !this.alive && this.phase === "playing" && this.respawnIn > 999;
     if (!out) { this.spectating = null; return; }
     if (!this.spectating || !this.spectateTargets().includes(this.spectating)) { this.spectating = null; this.spectateNext(); }
     if (!this.spectating) return;

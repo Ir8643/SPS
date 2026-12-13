@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
+  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -132,6 +132,8 @@ export class Match extends DurableObject<Env> {
     this.players.set(id, p);
     this.send(p, { t: "welcome", id, tick: this.tick, lobby: this.lobbyState() });
     if (this.phase === "playing" || this.phase === "countdown") {
+      // Late joiners in One Shot get a single life.
+      if (this.mode === "oneshot") p.level = 1;
       this.equip(p);
       this.spawn(p);
       this.send(p, { t: "start", tick: this.tick, mode: this.mode, map: this.mapId });
@@ -294,7 +296,7 @@ export class Match extends DurableObject<Env> {
           bot.loadout = [prim === "longbow" || prim === "quill" ? "vanta" : prim, "hammer"];
           bot.slot = this.freeSlot();
           this.players.set(id, bot);
-          if (this.phase === "playing") { this.equip(bot); this.spawn(bot); }
+          if (this.phase === "playing") { if (this.mode === "oneshot") bot.level = 1; this.equip(bot); this.spawn(bot); }
           this.broadcastLobby();
         }
         break;
@@ -324,7 +326,7 @@ export class Match extends DurableObject<Env> {
     this.history = [];
     this.resetWorld();
     for (const p of this.players.values()) {
-      p.kills = 0; p.deaths = 0; p.score = 0; p.level = 0; p.inputs = [];
+      p.kills = 0; p.deaths = 0; p.score = 0; p.level = this.mode === "oneshot" ? ONESHOT.lives : 0; p.inputs = [];
       if (this.mode === "infected") { p.lobbyTeam = p.team; p.team = 0; }
     }
     if (this.mode === "infected") {
@@ -380,6 +382,11 @@ export class Match extends DurableObject<Env> {
       p.weapon = newWeaponState([w, "knife"]);
     } else if (this.mode === "infected" && p.team === 1) {
       p.weapon = newWeaponState(["knife", "knife"]);
+    } else if (this.mode === "oneshot") {
+      // One round in the gun, nothing in reserve: kills earn more.
+      p.weapon = newWeaponState([ONESHOT.weapon, ONESHOT.knife]);
+      p.weapon.ammo = [1, 0];
+      p.weapon.reserve = [0, 0];
     } else {
       p.weapon = newWeaponState(p.loadout, p.att);
     }
@@ -415,6 +422,7 @@ export class Match extends DurableObject<Env> {
     this.equip(p);
     // The infected carry only a knife and a tactical.
     if (this.mode === "infected" && p.team === 1) { p.lethalN = 0; p.hp = INFECTED_HP; }
+    if (this.mode === "oneshot") { p.lethalN = 0; p.tacticalN = 0; }
     p.weapon.reserve = p.weapon.reserve.map((r) => Math.round(r * p.mods.reserveMult)) as [number, number];
     void keepLevel;
   }
@@ -426,7 +434,8 @@ export class Match extends DurableObject<Env> {
     const list = [...this.players.values()];
     let winnerTeam: number | null = null;
     let winnerId: string | null = null;
-    if (this.mode === "infected") winnerTeam = list.some((p) => p.team === 0) ? 0 : 1;
+    if (this.mode === "oneshot") winnerId = [...list].sort((a, b) => b.level - a.level || b.score - a.score || b.kills - a.kills)[0]?.id ?? null;
+    else if (this.mode === "infected") winnerTeam = list.some((p) => p.team === 0) ? 0 : 1;
     else if (this.teams) winnerTeam = this.teamScore[0] === this.teamScore[1] ? null : this.teamScore[0] > this.teamScore[1] ? 0 : 1;
     else winnerId = [...list].sort((a, b) => b.score - a.score || b.kills - a.kills)[0]?.id ?? null;
     const result: MatchResult = {
@@ -502,7 +511,9 @@ export class Match extends DurableObject<Env> {
       const info = MODES[this.mode];
       const elapsed = now - this.startedAt;
       const top = this.teams ? Math.max(...this.teamScore) : Math.max(0, ...list.map((p) => p.score));
-      if (this.mode === "infected" ? elapsed >= info.timeLimit || !list.some((p) => p.team === 0) : top >= info.scoreLimit || elapsed >= info.timeLimit) this.endMatch();
+      if (this.mode === "oneshot") {
+        if (elapsed >= info.timeLimit || (list.length > 1 && list.filter((p) => p.level > 0).length <= 1)) this.endMatch();
+      } else if (this.mode === "infected" ? elapsed >= info.timeLimit || !list.some((p) => p.team === 0) : top >= info.scoreLimit || elapsed >= info.timeLimit) this.endMatch();
     }
 
     if (this.tick % SNAPSHOT_EVERY === 0) this.snapshot();
@@ -638,6 +649,8 @@ export class Match extends DurableObject<Env> {
   private damage(by: Player, victim: Player, amount: number, zone: string, wid: KillSource) {
     if (!victim.alive || this.phase !== "playing") return;
     if (victim.protectedUntil > this.now && victim !== by) return;
+    // One Shot: the revolver and the knife always kill.
+    if (this.mode === "oneshot" && (wid === ONESHOT.weapon || wid === ONESHOT.knife)) amount = Math.max(amount, 9999);
     const environmental = !(wid in WEAPONS) || wid === "burnout";
     const dmg = amount * (environmental ? victim.mods.explosiveMult : 1);
     if (dmg <= 0) { victim.lastDamageAt = this.now; return; }
@@ -654,6 +667,14 @@ export class Match extends DurableObject<Env> {
     victim.streak = 0;
     victim.overdriveUntil = 0;
     victim.respawnAt = this.now + (this.mode === "range" ? 1.2 : this.mode === "elimination" ? ELIM_OUT : PLAYER.respawnTime);
+    if (this.mode === "oneshot") {
+      victim.level = Math.max(0, victim.level - 1);
+      if (victim.level === 0) {
+        victim.respawnAt = this.now + ELIM_OUT;
+        const left = [...this.players.values()].filter((p) => p.level > 0).length;
+        this.events.push({ e: "msg", text: `${victim.name} is out${left > 1 ? ` · ${left} left` : ""}` });
+      }
+    }
     const trick = isTricking(by.move);
     this.events.push({ e: "kill", killer: by.id, victim: victim.id, weapon: wid, headshot: zone === "head", trick });
     // Infected: any survivor death turns them.
@@ -670,11 +691,12 @@ export class Match extends DurableObject<Env> {
     }
     by.kills++;
     by.streak++;
-    if (by.streak === STREAKS.pulse.kills) this.callPulse(by);
-    if (by.streak === STREAKS.sentry.kills) this.callSentry(by);
-    if (by.streak === STREAKS.mortar.kills) this.callMortar(by);
-    if (by.streak === STREAKS.overdrive.kills) { by.overdriveUntil = this.now + STREAKS.overdrive.seconds; this.events.push({ e: "streak", by: by.id, kind: "overdrive" }); }
-    if (by.mods.resupply) {
+    const streaks = this.mode !== "oneshot";
+    if (streaks && by.streak === STREAKS.pulse.kills) this.callPulse(by);
+    if (streaks && by.streak === STREAKS.sentry.kills) this.callSentry(by);
+    if (streaks && by.streak === STREAKS.mortar.kills) this.callMortar(by);
+    if (streaks && by.streak === STREAKS.overdrive.kills) { by.overdriveUntil = this.now + STREAKS.overdrive.seconds; this.events.push({ e: "streak", by: by.id, kind: "overdrive" }); }
+    if (by.mods.resupply && streaks) {
       const s = by.weapon.slot;
       by.weapon.ammo[s] = withAttachment(weapon(by.weapon.loadout[s] ?? by.weapon.loadout[0]), by.weapon.att?.[s]).mag;
       by.lethalN = Math.max(by.lethalN, 1);
@@ -698,6 +720,14 @@ export class Match extends DurableObject<Env> {
         // The HUD reads level for solo modes.
         by.level = by.score;
         break;
+      case "oneshot": {
+        by.score += 100;
+        // A kill earns a round: in the gun if it fits, else in reserve.
+        const mag = weapon(ONESHOT.weapon).mag;
+        if (by.weapon.ammo[0] < mag) by.weapon.ammo[0]++;
+        else by.weapon.reserve[0]++;
+        break;
+      }
       case "slipstream": {
         const pts = trick ? 2 : 1;
         this.teamScore[by.team as 0 | 1] += pts;

@@ -1,6 +1,6 @@
 import type { Settings } from "./settings.ts";
 import { cardUrl } from "./profile.ts";
-import { GEAR, MODES, PLAYER, weapon, type GearCount, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
+import { GEAR, MODES, ONESHOT, PLAYER, weapon, type GearCount, type ModeId, type NetPlayer, type WeaponState } from "@sps/shared";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -59,11 +59,15 @@ export class Hud {
     }
   }
 
-  scoreline(mode: ModeId, myTeam: number, teamScore: [number, number], timeLeft: number, me: NetPlayer | undefined, leader: NetPlayer | undefined, alive?: { us: boolean[]; them: boolean[] }) {
+  scoreline(mode: ModeId, myTeam: number, teamScore: [number, number], timeLeft: number, me: NetPlayer | undefined, leader: NetPlayer | undefined, alive?: { us: boolean[]; them: boolean[] }, alivePlayers?: number) {
     const info = MODES[mode];
     const m = Math.floor(timeLeft / 60), s = Math.floor(timeLeft % 60).toString().padStart(2, "0");
     if (mode === "infected") {
       this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams infected"><span class="${myTeam === 0 ? "us" : "them"}">${teamScore[0]}</span><span class="vs">ALIVE &middot; INFECTED</span><span class="${myTeam === 1 ? "us" : "them"}">${teamScore[1]}</span></div>`;
+    } else if (mode === "oneshot") {
+      const lives = me?.level ?? 0;
+      const hearts = Array.from({ length: ONESHOT.lives }, (_, i) => `<i class="${i < lives ? "on" : ""}"></i>`).join("");
+      this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams oneshot"><span class="pips lives" title="lives">${hearts}</span><span class="us" title="kills">${me?.kills ?? 0}</span><span class="vs">${alivePlayers ?? 0} LEFT</span></div>`;
     } else if (mode === "elimination" && alive) {
       const ours = teamScore[myTeam as 0 | 1], theirs = teamScore[(1 - myTeam) as 0 | 1];
       const pips = (a: boolean[], cls: string) => `<span class="pips ${cls}">${a.map((x) => `<i class="${x ? "on" : ""}"></i>`).join("")}</span>`;
@@ -180,8 +184,8 @@ export class Hud {
     if (!show) return;
     const teams = MODES[mode].teams;
     const row = (p: NetPlayer) =>
-      `<tr class="${p.id === myId ? "me" : ""} ${p.alive ? "" : "dead"}"><td>${esc(names.get(p.id) ?? p.id)}</td><td>${teams ? p.score : p.level}</td><td>${p.kills}</td><td>${p.deaths}</td><td>${p.ping || "BOT"}</td></tr>`;
-    const head = `<tr><th>Player</th><th>${teams ? "Score" : "Level"}</th><th>K</th><th>D</th><th>Ping</th></tr>`;
+      `<tr class="${p.id === myId ? "me" : ""} ${p.alive ? "" : "dead"}"><td>${esc(names.get(p.id) ?? p.id)}</td><td>${teams || mode === "oneshot" ? p.score : p.level}</td>${mode === "oneshot" ? `<td>${p.level}</td>` : ""}<td>${p.kills}</td><td>${p.deaths}</td><td>${p.ping || "BOT"}</td></tr>`;
+    const head = `<tr><th>Player</th><th>${teams || mode === "oneshot" ? "Score" : "Level"}</th>${mode === "oneshot" ? "<th>Lives</th>" : ""}<th>K</th><th>D</th><th>Ping</th></tr>`;
     const sorted = [...players].sort((a, b) => (teams ? b.score - a.score : b.level - a.level) || b.kills - a.kills);
     if (teams) {
       const t = (n: number) => `<h3 class="team${n}">${n === 0 ? "Blue" : "Red"}</h3><table>${head}${sorted.filter((p) => p.team === n).map(row).join("")}</table>`;
