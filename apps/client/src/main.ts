@@ -705,6 +705,9 @@ function openSettings(from: typeof settingsReturn) {
   const dn = $<HTMLInputElement>("damage-nums");
   dn.checked = s.damageNumbers !== false;
   dn.onchange = () => { s.damageNumbers = dn.checked; saveSettings(s); game?.applySettings(s); };
+  const aa = $<HTMLInputElement>("aim-assist");
+  aa.checked = s.aimAssist !== false;
+  aa.onchange = () => { s.aimAssist = aa.checked; saveSettings(s); game?.applySettings(s); };
   const kc = $<HTMLInputElement>("killcam-opt");
   kc.checked = s.killcam;
   kc.onchange = () => { s.killcam = kc.checked; saveSettings(s); game?.applySettings(s); };
