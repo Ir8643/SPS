@@ -4,7 +4,8 @@ import { NO_PERKS, STREAKS, nextStreak, overdriveMods } from "./index.ts";
 describe("scorestreaks", () => {
   it("works toward the next reward in order", () => {
     expect(nextStreak(0)?.id).toBe("pulse");
-    expect(nextStreak(STREAKS.pulse.kills)?.id).toBe("mortar");
+    expect(nextStreak(STREAKS.pulse.kills)?.id).toBe("sentry");
+    expect(nextStreak(STREAKS.sentry.kills)?.id).toBe("mortar");
     expect(nextStreak(STREAKS.mortar.kills)?.id).toBe("overdrive");
     expect(nextStreak(STREAKS.overdrive.kills)).toBeNull();
   });

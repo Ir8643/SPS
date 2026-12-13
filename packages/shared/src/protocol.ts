@@ -10,12 +10,13 @@ import { STREAKS, type StreakId } from "./streaks.ts";
 import type { ZoneState } from "./hotzone.ts";
 
 /** What a kill or hit came from. */
-export type KillSource = WeaponId | GearId | "barrel" | "fire" | "shock" | "mortar";
+export type KillSource = WeaponId | GearId | "barrel" | "fire" | "shock" | "mortar" | "sentry";
 export function sourceName(id: KillSource): string {
   if (id in WEAPONS) return WEAPONS[id as WeaponId].name;
   if (id in GEAR) return GEAR[id as GearId].name;
   if (id === "barrel") return "Explosive barrel";
   if (id === "mortar") return STREAKS.mortar.name;
+  if (id === "sentry") return STREAKS.sentry.name;
   return ZONE_NAMES[id as "fire" | "shock"];
 }
 
@@ -90,7 +91,7 @@ export interface NetPlayer {
 }
 
 export type GameEvent =
-  | { e: "shot"; by: string; from: Vec3; to: Vec3; weapon: WeaponId }
+  | { e: "shot"; by: string; from: Vec3; to: Vec3; weapon: WeaponId; src?: "sentry" }
   | { e: "hit"; by: string; target: string; zone: string; dmg: number; kill: boolean }
   | { e: "streak"; by: string; kind: StreakId }
   | { e: "mortar"; at: Vec3; in: number }
@@ -136,6 +137,8 @@ export interface WorldState {
   cores?: Array<{ id: number; p: [number, number, number]; team: number }>;
   /** The Hotzone capture circle, in that mode only. */
   zone?: ZoneState;
+  /** Sentry turrets: where, which way they face, and seconds left. */
+  sentries?: Array<{ id: number; p: [number, number, number]; yaw: number; team: number; owner: string; left: number }>;
 }
 
 export interface MatchResult {

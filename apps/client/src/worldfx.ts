@@ -69,6 +69,49 @@ export class WorldFx {
 
   setProps(group: THREE.Object3D) { this.props = group; }
 
+  /** Sentry turrets: tripod, body and barrel that turns, with a team-coloured strip. */
+  private sentries = new Map<number, { obj: THREE.Group; head: THREE.Group; seen: boolean }>();
+  private makeSentry(team: number) {
+    const metal = new THREE.MeshStandardMaterial({ color: 0x4a5058, metalness: 0.6, roughness: 0.45 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x24282d, metalness: 0.7, roughness: 0.4 });
+    const g = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.75, 6), dark);
+      const a = (i / 3) * Math.PI * 2;
+      leg.position.set(Math.sin(a) * 0.22, 0.34, Math.cos(a) * 0.22);
+      leg.rotation.set(Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45);
+      g.add(leg);
+    }
+    const head = new THREE.Group();
+    head.position.y = 0.95;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.5), metal);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.55, 8), dark);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.03, -0.45);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.05, 0.3), new THREE.MeshBasicMaterial({ color: team === this.myTeamOf() ? PAL.allyHex : PAL.enemyHex }));
+    strip.position.y = 0.17;
+    head.add(body, barrel, strip);
+    g.add(head);
+    this.root.add(g);
+    return { obj: g, head, seen: true };
+  }
+
+  private updateSentries(list: NonNullable<WorldState["sentries"]>, dt: number) {
+    for (const s of this.sentries.values()) s.seen = false;
+    for (const s of list) {
+      let m = this.sentries.get(s.id);
+      if (!m) { m = this.makeSentry(s.team); this.sentries.set(s.id, m); m.obj.position.set(s.p[0], s.p[1], s.p[2]); m.head.rotation.y = s.yaw; }
+      m.seen = true;
+      let d = s.yaw - m.head.rotation.y;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      m.head.rotation.y += d * Math.min(1, dt * 15);
+      // Blink in the last few seconds.
+      m.obj.visible = s.left > 3 || Math.sin(this.t * 16) > -0.3;
+    }
+    for (const [id, m] of this.sentries) if (!m.seen) { this.root.remove(m.obj); this.sentries.delete(id); }
+  }
+
   /** Ziplines: a dark cable with an anchor block and a short post at each end. Merged into two meshes for all lines. */
   private addZips(map: GameMap) {
     const zips = map.zips ?? [];
@@ -275,6 +318,7 @@ export class WorldFx {
     }
     for (const [id, m] of this.gear) if (!m.seen) { this.root.remove(m.obj); this.gear.delete(id); }
     this.updateCores(world.cores ?? [], dt);
+    this.updateSentries(world.sentries ?? [], dt);
 
     for (const c of this.clouds.values()) c.seen = false;
     for (const s of world.smoke) {
