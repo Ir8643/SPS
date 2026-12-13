@@ -19,6 +19,7 @@ import { announcer } from "./announcer.ts";
 import { emptyMatchStats, type MatchStats } from "./profile.ts";
 import { ViewModel } from "./viewmodel.ts";
 import { Keys } from "./keybinds.ts";
+import { Gamepads, PAD, lookCurve, type PadState } from "./gamepad.ts";
 import { Tips } from "./tips.ts";
 import { mergeStatic } from "./merge.ts";
 import { DynamicResolution, resolveQuality, type QualityPreset } from "./quality.ts";
@@ -88,6 +89,11 @@ export class Game {
   private stopAmbience: () => void = () => {};
   private touch: TouchControls | null = null;
   private touchActive = false;
+  /** A controller is driving the game; it plays without pointer lock. */
+  private padActive = false;
+  private pads = new Gamepads();
+  private pad: PadState | null = null;
+  private padSprint = false;
   private mouse = { left: false, right: false };
   private reloadPressed = false;
   private meleePressed = false;
@@ -226,7 +232,8 @@ export class Game {
       if (e.code === "Tab") this.showBoard = false;
     });
     on("mousemove", (e) => {
-      if (!this.locked) return;
+      // With a controller and no pointer lock, a stray mouse must not turn the camera.
+      if (!this.locked || (this.padActive && !FORCE_LOCK && document.pointerLockElement !== this.renderer.domElement)) return;
       const zoom = 1 + (activeWeapon(this.weapon).zoom - 1) * this.weapon.ads;
       const k = (0.0022 * this.settings.sensitivity / zoom) * (this.stun > 0 ? 0.45 : 1);
       this.yaw -= e.movementX * k;
@@ -263,7 +270,7 @@ export class Game {
     canvas.addEventListener("click", () => this.lock());
   }
 
-  get locked() { return document.pointerLockElement === this.renderer.domElement || FORCE_LOCK || this.touchActive; }
+  get locked() { return document.pointerLockElement === this.renderer.domElement || FORCE_LOCK || this.touchActive || this.padActive; }
   lock() {
     if (this.touch) {
       this.touchActive = true;
@@ -273,6 +280,38 @@ export class Game {
       return;
     }
     void this.renderer.domElement.requestPointerLock?.();
+  }
+
+  /** Controller: sticks, triggers and one-shot buttons, once per frame. Start pauses and resumes. */
+  private pollPad(dt: number) {
+    const p = this.pads.poll();
+    this.pad = p;
+    if (!p) { if (this.padActive) { this.padActive = false; if (this.running && !this.locked) this.onPause(); } return; }
+    if (!this.padActive) {
+      // Start (or A) from the pause screen picks the controller up.
+      if (p.pressed(PAD.START) || (p.pressed(PAD.A) && !this.locked)) {
+        this.padActive = true;
+        dispatchEvent(new Event("sps-resume"));
+      }
+      return;
+    }
+    if (p.pressed(PAD.START)) { this.padActive = false; this.onPause(); return; }
+    const zoom = 1 + (activeWeapon(this.weapon).zoom - 1) * this.weapon.ads;
+    const k = (3.4 * (this.settings.padSens ?? 1) / zoom) * (this.stun > 0 ? 0.45 : 1) * dt;
+    this.yaw -= lookCurve(p.lookX) * k;
+    this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - lookCurve(p.lookY) * k * 0.8));
+    if (p.pressed(PAD.X)) this.reloadPressed = true;
+    if (p.pressed(PAD.Y)) this.wantSlot = 1 - this.wantSlot;
+    if (p.pressed(PAD.RB)) this.lethalPressed = true;
+    if (p.pressed(PAD.LB)) this.tacticalPressed = true;
+    if (p.pressed(PAD.R3)) this.meleePressed = true;
+    if (p.pressed(PAD.UP)) this.ping();
+    if (p.pressed(PAD.RIGHT)) this.viewmodel.inspect();
+    // Click the left stick to sprint; it stays on until you let go of the stick. Click again for tactical sprint.
+    if (p.pressed(PAD.L3)) this.padSprint = true;
+    if (Math.hypot(p.moveX, p.moveY) < 0.3) this.padSprint = false;
+    this.showBoard = p.held(PAD.BACK) || (this.showBoard && this.keys.has("Tab"));
+    if (this.killcam && (p.pressed(PAD.A) || p.pressed(PAD.R3))) this.stopKillcam();
   }
 
   /** Apply touch look and one-shot buttons once per frame. */
@@ -309,6 +348,8 @@ export class Game {
     input.right = (kb.held("right", k) ? 1 : 0) - (kb.held("left", k) ? 1 : 0);
     const t = this.touchActive ? this.touch : null;
     if (t) { input.forward = t.moveY; input.right = t.moveX; }
+    const pad = this.padActive ? this.pad : null;
+    if (pad && (pad.moveX || pad.moveY)) { input.forward = pad.moveY; input.right = pad.moveX; }
     input.yaw = this.yaw;
     input.pitch = this.pitch;
     input.jump = kb.held("jump", k);
@@ -321,6 +362,13 @@ export class Game {
     input.slot = this.wantSlot;
     input.lethal = this.lethalPressed;
     input.tactical = this.tacticalPressed;
+    if (pad) {
+      input.jump ||= pad.held(PAD.A);
+      input.crouch ||= pad.held(PAD.B);
+      input.sprint ||= this.padSprint;
+      input.fire ||= pad.held(PAD.RT);
+      input.ads ||= pad.held(PAD.LT);
+    }
     if (t) {
       input.jump ||= t.held.jump;
       input.crouch ||= t.held.crouch;
@@ -811,6 +859,7 @@ export class Game {
     this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-4)) * 0.05;
     this.acc += dt;
     this.pollTouch();
+    this.pollPad(dt);
     const dpr = this.dynRes.update(dt);
     if (dpr !== null) this.renderer.setPixelRatio(dpr);
     while (this.acc >= TICK_SECONDS) {
