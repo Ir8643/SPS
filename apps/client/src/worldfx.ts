@@ -136,6 +136,40 @@ export class WorldFx {
     if (wall) wall.rotation.y += dt * 0.3;
   }
 
+  private cores = new Map<number, THREE.Group>();
+  private coreGeo = new THREE.OctahedronGeometry(0.28, 0);
+  private ringGeo = new THREE.TorusGeometry(0.5, 0.04, 6, 24);
+
+  /** Harvest cores: spinning, bobbing gems in the dropper's team color (no lights). */
+  private updateCores(list: NonNullable<WorldState["cores"]>, dt: number) {
+    const seen = new Set<number>();
+    for (const c of list) {
+      seen.add(c.id);
+      let g = this.cores.get(c.id);
+      if (!g) {
+        const color = c.team === this.myTeamOf() ? PAL.allyHex : PAL.enemyHex;
+        g = new THREE.Group();
+        const gem = new THREE.Mesh(this.coreGeo, new THREE.MeshBasicMaterial({ color }));
+        const ring = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6 }));
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.05;
+        g.add(gem, ring);
+        g.position.set(c.p[0], c.p[1], c.p[2]);
+        g.userData.phase = Math.random() * 6;
+        this.root.add(g);
+        this.cores.set(c.id, g);
+      }
+      const gem = g.children[0]!;
+      gem.position.y = 0.8 + Math.sin(this.t * 3 + (g.userData.phase as number)) * 0.12;
+      gem.rotation.y += dt * 2.5;
+    }
+    for (const [id, g] of this.cores) if (!seen.has(id)) {
+      this.root.remove(g);
+      for (const m of g.children) ((m as THREE.Mesh).material as THREE.Material).dispose();
+      this.cores.delete(id);
+    }
+  }
+
   update(world: WorldState | null, dt: number) {
     this.t += dt;
     for (const z of this.zoneFx) {
@@ -165,6 +199,7 @@ export class WorldFx {
       if (m.led) m.led.visible = GEAR[g.g].trap ? g.armed && Math.sin(this.t * 8) > 0.2 : Math.sin(this.t * 14) > 0;
     }
     for (const [id, m] of this.gear) if (!m.seen) { this.root.remove(m.obj); this.gear.delete(id); }
+    this.updateCores(world.cores ?? [], dt);
 
     for (const c of this.clouds.values()) c.seen = false;
     for (const s of world.smoke) {
