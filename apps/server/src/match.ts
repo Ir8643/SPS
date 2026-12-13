@@ -145,6 +145,7 @@ export class Match extends DurableObject<Env> {
     const p = newPlayer(id, name, this.smallerTeam(), ws, null, this.now);
     p.slot = this.freeSlot();
     this.players.set(id, p);
+    this.emptyAt = 0;
     this.send(p, { t: "welcome", id, tick: this.tick, lobby: this.lobbyState() });
     if (this.phase === "playing" || this.phase === "countdown") {
       // Late joiners in One Shot get a single life.
@@ -171,16 +172,25 @@ export class Match extends DurableObject<Env> {
     if (this.phase === "playing") this.events.push({ e: "msg", text: `${p.name} left` });
     const humans = [...this.players.values()].filter((x) => !x.bot);
     if (humans.length === 0) {
-      this.unlist();
-      this.listed = false;
-      this.players.clear();
-      this.phase = "lobby";
-      this.botCount = 0;
-      if (this.timer) clearInterval(this.timer);
-      this.timer = undefined;
+      // Mid-match, hold the match a little so a dropped player can reconnect.
+      if (this.phase === "playing" || this.phase === "countdown") { this.emptyAt = this.now; return; }
+      this.wipe();
       return;
     }
     this.broadcastLobby();
+  }
+
+  /** Seconds-clock time the last human left a running match, or 0. */
+  private emptyAt = 0;
+  private wipe() {
+    this.emptyAt = 0;
+    this.unlist();
+    this.listed = false;
+    this.players.clear();
+    this.phase = "lobby";
+    this.botCount = 0;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
   }
 
   private isHost(p: Player): boolean {
@@ -521,6 +531,8 @@ export class Match extends DurableObject<Env> {
   private step() {
     this.tick++;
     const now = this.now;
+    // Nobody came back in time: close the match.
+    if (this.emptyAt && now - this.emptyAt > 20 && ![...this.players.values()].some((x) => !x.bot)) { this.wipe(); return; }
 
     if (this.phase === "countdown" && now >= this.phaseEndsAt) {
       this.phase = "playing";

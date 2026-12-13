@@ -176,8 +176,19 @@ addEventListener("keydown", (e) => {
   renderKeybinds();
 }, true);
 
+/** Auto-reconnect: the match we were in, and how many tries in a row. Phones drop sockets when the app is backgrounded. */
+let lastCode: string | null = null;
+let retries = 0;
+const MAX_RETRIES = 3;
+function retryJoin(code: string) {
+  retries++;
+  $("menu-error").textContent = `Connection lost. Reconnecting (${retries}/${MAX_RETRIES})...`;
+  setTimeout(() => { if (!conn && lastCode === code) void joinMatch(code, false); }, 700 * 2 ** (retries - 1));
+}
+
 async function joinMatch(code: string, quick: boolean) {
-  $("menu-error").textContent = "";
+  const reconnecting = retries > 0;
+  if (!reconnecting) $("menu-error").textContent = "";
   sfx.click();
   const name = playerName();
   if (account?.userId) await ensureProfile(name);
@@ -186,13 +197,22 @@ async function joinMatch(code: string, quick: boolean) {
   try {
     await conn.whenOpen();
   } catch (e) {
+    conn = null;
+    if (reconnecting && retries < MAX_RETRIES) { retryJoin(code); return; }
+    retries = 0;
+    lastCode = null;
     $("menu-error").textContent = (e as Error).message;
     return;
   }
+  lastCode = code;
   conn.onMessage(onServer);
   conn.onClose((reason) => {
     if (!conn) return;
+    const code = lastCode;
     leaveMatch();
+    // Dropped (not kicked): try to get back into the same match.
+    if (code && reason !== "full" && reason !== "idle" && retries < MAX_RETRIES) { lastCode = code; retryJoin(code); return; }
+    retries = 0;
     $("menu-error").textContent = reason === "full" ? "That match is full." : reason === "idle" ? "You were removed from the public match for being idle." : "Disconnected from the match.";
   });
   conn.send({ t: "hello", name, token: await accessToken(), card: career.card });
@@ -202,6 +222,7 @@ async function joinMatch(code: string, quick: boolean) {
 }
 
 function leaveMatch() {
+  lastCode = null;
   const c = conn;
   conn = null;
   c?.close();
@@ -220,6 +241,8 @@ function leaveMatch() {
 function onServer(m: ServerMessage) {
   switch (m.t) {
     case "welcome":
+      if (retries > 0) { $("menu-error").textContent = ""; hud.message("Reconnected", 2); }
+      retries = 0;
       myId = m.id;
       updateLobby(m.lobby);
       show("lobby");
