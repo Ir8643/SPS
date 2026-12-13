@@ -24,6 +24,14 @@ export const MODES: Record<ModeId, ModeInfo> = {
   juggernaut: { id: "juggernaut", name: "Juggernaut", teams: false, scoreLimit: 15, timeLimit: 600, blurb: "One player is the Juggernaut: 450 health, a belt-fed gun, always on radar. Only the Juggernaut scores, a point a kill. Kill the Juggernaut to take over. First to 15." },
   slipstream: { id: "slipstream", name: "Slipstream", teams: true, scoreLimit: 60, timeLimit: 480, blurb: "TDM where kills while sliding, in the air or after a mantle count double. First to 60." },
 };
+/** How the lobby groups modes. Every mode is in exactly one group. */
+export const MODE_GROUPS: Array<{ name: string; modes: ModeId[] }> = [
+  { name: "Team", modes: ["tdm", "slipstream", "hotzone", "harvest", "elimination", "teamgungame"] },
+  { name: "Free-for-all", modes: ["ffa", "gungame", "oneshot", "juggernaut"] },
+  { name: "Party", modes: ["infected"] },
+  { name: "Practice", modes: ["parkour", "range"] },
+];
+
 /** Lobby option: shorter or longer matches. Scales the time limit and, where it makes sense, the score limit. */
 export type MatchLength = "short" | "normal" | "long";
 export const MATCH_LENGTHS: Record<MatchLength, { name: string; mult: number }> = {
