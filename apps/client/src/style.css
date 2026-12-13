@@ -264,3 +264,6 @@ button.vote .muted { font-size: 11px; }
 #attachments h3 { margin: 4px 0 8px; font-size: 14px; } #attachments h3 .muted { font-weight: 400; font-size: 12px; }
 .attcards { margin-bottom: 14px; }
 .card.att .muted { display: block; margin-top: 4px; }
+
+.invite { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #f9731622; border: 1px solid var(--accent); }
+.invite span { font-size: 14px; } .invite button { flex: none; }
