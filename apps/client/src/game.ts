@@ -18,6 +18,7 @@ import { Radar } from "./radar.ts";
 import { announcer } from "./announcer.ts";
 import { emptyMatchStats, type MatchStats } from "./profile.ts";
 import { ViewModel } from "./viewmodel.ts";
+import { Keys } from "./keybinds.ts";
 import { mergeStatic } from "./merge.ts";
 import { DynamicResolution, resolveQuality, type QualityPreset } from "./quality.ts";
 import { tickCamo } from "./camo.ts";
@@ -98,6 +99,7 @@ export class Game {
   private bob = 0;
   private eyeSmooth: number = PLAYER.eyeHeight;
   private tilt = 0;
+  private keymap = new Keys();
   private prevYaw = 0;
   private prevPitch = 0;
   private camLandY = 0;
@@ -184,6 +186,7 @@ export class Game {
 
     this.move = newMoveState({ x: 0, y: 0, z: 0 });
     this.weapon = newWeaponState(["vanta", "hammer"]);
+    this.keymap.set(settings.keys ?? {});
     this.bindInput();
     this.conn.onMessage((m) => this.onServer(m));
     this.raf = requestAnimationFrame((t) => this.frame(t));
@@ -201,16 +204,17 @@ export class Game {
       if (e.code === "Tab") { e.preventDefault(); this.showBoard = true; }
       if (!this.locked) return;
       this.keys.add(e.code);
-      if (e.code === "KeyR") this.reloadPressed = true;
-      if (e.code === "KeyV" || e.code === "KeyF") this.meleePressed = true;
-      if (e.code === "Digit1") this.wantSlot = 0;
-      if (e.code === "Digit2") this.wantSlot = 1;
-      if (e.code === "KeyG") this.lethalPressed = true;
-      if (e.code === "KeyI") this.viewmodel.inspect();
-      if (e.code === "KeyQ") this.tacticalPressed = true;
+      const kb = this.keymap;
+      if (kb.is("reload", e.code)) this.reloadPressed = true;
+      if (kb.is("melee", e.code)) this.meleePressed = true;
+      if (kb.is("slot1", e.code)) this.wantSlot = 0;
+      if (kb.is("slot2", e.code)) this.wantSlot = 1;
+      if (kb.is("lethal", e.code)) this.lethalPressed = true;
+      if (kb.is("inspect", e.code)) this.viewmodel.inspect();
+      if (kb.is("tactical", e.code)) this.tacticalPressed = true;
       if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
-      if (this.killcam && (e.code === "Space" || e.code === "KeyF")) this.stopKillcam();
-      if (e.code === "Space" || e.code === "KeyC") e.preventDefault();
+      if (this.killcam && (kb.is("jump", e.code) || kb.is("melee", e.code))) this.stopKillcam();
+      if (kb.is("jump", e.code) || kb.is("crouch", e.code) || e.code.startsWith("Arrow")) e.preventDefault();
     });
     on("keyup", (e) => {
       this.keys.delete(e.code);
@@ -287,21 +291,22 @@ export class Game {
       this.onPause();
     }
   }
-  applySettings(s: Settings) { this.settings = s; this.sfx.volume = s.volume; this.mods = perkMods(validPerks(s.perks)); }
+  applySettings(s: Settings) { this.settings = s; this.keymap.set(s.keys ?? {}); this.sfx.volume = s.volume; this.mods = perkMods(validPerks(s.perks)); }
   setFakeLag(ms: number) { this.conn.fakeLagMs = ms; this.conn.fakeJitterMs = ms > 0 ? ms * 0.1 : 0; }
 
   private sampleInput(): PlayerInput {
     const k = this.keys;
     const input = emptyInput(++this.seq);
-    input.forward = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0);
-    input.right = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0);
+    const kb = this.keymap;
+    input.forward = (kb.held("forward", k) ? 1 : 0) - (kb.held("back", k) ? 1 : 0);
+    input.right = (kb.held("right", k) ? 1 : 0) - (kb.held("left", k) ? 1 : 0);
     const t = this.touchActive ? this.touch : null;
     if (t) { input.forward = t.moveY; input.right = t.moveX; }
     input.yaw = this.yaw;
     input.pitch = this.pitch;
-    input.jump = k.has("Space");
-    input.sprint = k.has("ShiftLeft") || k.has("ShiftRight");
-    input.crouch = k.has("KeyC") || k.has("ControlLeft");
+    input.jump = kb.held("jump", k);
+    input.sprint = kb.held("sprint", k);
+    input.crouch = kb.held("crouch", k);
     input.fire = this.mouse.left;
     input.ads = this.mouse.right;
     input.reload = this.reloadPressed;
