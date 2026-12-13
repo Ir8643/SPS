@@ -112,7 +112,7 @@ export class Game {
   private eyeSmooth: number = PLAYER.eyeHeight;
   private tilt = 0;
   private keymap = new Keys();
-  private tips = new Tips();
+  private tips: Tips;
   private prevYaw = 0;
   private prevPitch = 0;
   private camLandY = 0;
@@ -183,6 +183,8 @@ export class Game {
     private readonly onPause: () => void,
   ) {
     this.map = MAPS[mapId];
+    // Practice modes explain themselves; everything else gets its rules the first time.
+    this.tips = mode === "range" || mode === "parkour" ? new Tips() : new Tips(mode, `${MODES[mode].name}: ${MODES[mode].blurb}`);
     // One Shot has no gear or streaks: hide their HUD.
     document.body.classList.toggle("nogear", mode === "oneshot" || mode === "parkour");
     if (mode === "parkour" && this.map.course) this.course = new Course(this.map.id, this.map.course, this.map.courseHints);
