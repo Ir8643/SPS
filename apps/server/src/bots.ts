@@ -1,6 +1,6 @@
 import {
   MAPS, PLAYER, TICK_SECONDS, emptyInput, eyeHeight, forwardXZ, hash01, lineOfSight, smokeBlocks, type SmokeCloud,
-  type GameMap, type PlayerInput, type Vec3,
+  type BotSkill, type GameMap, type PlayerInput, type Vec3,
 } from "@sps/shared";
 import type { Player } from "./player.ts";
 
@@ -25,6 +25,13 @@ export function newBrain(seed: number): BotBrain {
   return { goal: null, stuckTicks: 0, lastPos: { x: 0, y: 0, z: 0 }, targetId: null, seenFor: 0, aimErrYaw: 0, aimErrPitch: 0, strafe: 0, strafeTicks: 0, fireHeld: false, seed };
 }
 
+/** Per-difficulty tuning. Normal is the original bot. */
+export const SKILL: Record<BotSkill, { react: number; err: number; settle: number; turn: number; sight: number; range: number; tol: number }> = {
+  easy: { react: 1.0, err: 1.6, settle: 0.985, turn: 2.4, sight: 42, range: 32, tol: 0.06 },
+  normal: { react: 0.6, err: 1, settle: 0.975, turn: 3.5, sight: 60, range: 45, tol: 0.08 },
+  hard: { react: 0.32, err: 0.6, settle: 0.962, turn: 5.2, sight: 75, range: 60, tol: 0.1 },
+};
+
 const angleDiff = (a: number, b: number) => {
   let d = a - b;
   while (d > Math.PI) d -= Math.PI * 2;
@@ -33,7 +40,8 @@ const angleDiff = (a: number, b: number) => {
 };
 
 /** Simple bot: roam toward enemies, aim with human-ish error, shoot when on target. */
-export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = [], objective: Vec3 | null = null, passive = false): PlayerInput {
+export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = [], objective: Vec3 | null = null, passive = false, skill: BotSkill = "normal"): PlayerInput {
+  const k = SKILL[skill];
   const input = emptyInput(bot.lastInput.seq + 1);
   input.slot = 0;
   input.viewTick = tick;
@@ -54,30 +62,30 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
     if (p === bot || !p.alive || (teams && p.team === bot.team)) continue;
     const chest = { x: p.move.pos.x, y: p.move.pos.y + 1.1, z: p.move.pos.z };
     const d = Math.hypot(chest.x - eye.x, chest.z - eye.z);
-    if (d < bestD && d < 60 && lineOfSight(eye, chest, map.boxes) && !smokeBlocks(eye, chest, smokes)) { bestD = d; target = p; }
+    if (d < bestD && d < k.sight && lineOfSight(eye, chest, map.boxes) && !smokeBlocks(eye, chest, smokes)) { bestD = d; target = p; }
   }
 
   if (target) {
     if (brain.targetId !== target.id) {
       brain.targetId = target.id;
       brain.seenFor = 0;
-      brain.aimErrYaw = (rnd(1) < 0.5 ? -1 : 1) * (0.25 + rnd(13) * 0.35);
-      brain.aimErrPitch = (rnd(2) - 0.3) * 0.3;
+      brain.aimErrYaw = (rnd(1) < 0.5 ? -1 : 1) * (0.25 + rnd(13) * 0.35) * k.err;
+      brain.aimErrPitch = (rnd(2) - 0.3) * 0.3 * k.err;
     }
     brain.seenFor += TICK_SECONDS;
-    brain.aimErrYaw *= 0.975;
-    brain.aimErrPitch *= 0.975;
+    brain.aimErrYaw *= k.settle;
+    brain.aimErrPitch *= k.settle;
     const tp = target.move.pos;
     const aimY = tp.y + (target.move.crouched ? 0.8 : 1.25);
     const dx = tp.x - eye.x, dz = tp.z - eye.z, dy = aimY - eye.y;
     // Wobble so sustained fire does not laser the target.
-    const wobble = Math.sin(tick * 0.21 + brain.seed) * 0.035;
+    const wobble = Math.sin(tick * 0.21 + brain.seed) * 0.035 * k.err;
     const wantYaw = Math.atan2(-dx, -dz) + brain.aimErrYaw + wobble;
     const wantPitch = Math.atan2(dy, Math.hypot(dx, dz)) + brain.aimErrPitch;
-    const turn = 3.5 * TICK_SECONDS;
+    const turn = k.turn * TICK_SECONDS;
     yaw += Math.max(-turn, Math.min(turn, angleDiff(wantYaw, yaw)));
     pitch += Math.max(-turn, Math.min(turn, wantPitch - pitch));
-    const onTarget = Math.abs(angleDiff(wantYaw, yaw)) < 0.08 && brain.seenFor > 0.6 && bestD < 45 && target.protectedUntil <= tick / 60;
+    const onTarget = Math.abs(angleDiff(wantYaw, yaw)) < k.tol && brain.seenFor > k.react && bestD < k.range && target.protectedUntil <= tick / 60;
     const knife = bot.weapon.loadout[bot.weapon.slot] === "knife";
     input.ads = bestD > 12 && !knife;
     // Pulse the trigger so semi-autos fire too.
@@ -93,7 +101,8 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
       input.sprint = bestD > 4;
       input.fire = bestD < 2.3 && Math.abs(angleDiff(wantYaw, yaw)) < 0.5;
     }
-    input.crouch = rnd(6) < 0.01;
+    // Hard bots crouch-strafe in fights; the rest only now and then.
+    input.crouch = rnd(6) < (skill === "hard" ? 0.04 : 0.01);
     // Now and then lob a grenade at someone in mid range.
     if (!knife && bestD > 9 && bestD < 24 && brain.seenFor > 1 && brain.seenFor < 1 + TICK_SECONDS * 1.5 && rnd(14) < 0.35) {
       input.lethal = true;

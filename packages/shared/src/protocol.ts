@@ -36,6 +36,9 @@ export interface LobbyPlayer {
 
 export type TimeOfDay = "default" | "dusk" | "night";
 export const TIMES_OF_DAY: TimeOfDay[] = ["default", "dusk", "night"];
+/** How sharp the bots are: reaction time, aim error, turn speed and sight range. */
+export type BotSkill = "easy" | "normal" | "hard";
+export const BOT_SKILLS: BotSkill[] = ["easy", "normal", "hard"];
 
 export interface LobbyState {
   code: string;
@@ -47,6 +50,7 @@ export interface LobbyState {
   timer: number;
   /** Lighting for the match: the map's own look, dusk or night. */
   tod?: TimeOfDay;
+  bots?: BotSkill;
   /** Next-map vote, shown on the end screen. */
   vote?: { options: MapId[]; counts: number[] };
 }
@@ -130,7 +134,7 @@ export type ClientMessage =
   | { t: "loadout"; primary: WeaponId; secondary: WeaponId; lethal?: LethalId; tactical?: TacticalId; perks?: string[]; att?: [string | null, string | null] }
   | { t: "team"; team: number }
   | { t: "ready"; ready: boolean }
-  | { t: "config"; mode?: ModeId; map?: MapId; tod?: TimeOfDay }
+  | { t: "config"; mode?: ModeId; map?: MapId; tod?: TimeOfDay; bots?: BotSkill }
   | { t: "start" }
   | { t: "vote"; map: MapId }
   | { t: "addBot" }
