@@ -33,6 +33,8 @@ export interface Player {
   lastShotAt: number;
   /** When this player last pinged, to rate-limit marks. */
   lastMarkAt: number;
+  /** Team picked in the lobby, restored after modes that reshuffle teams. */
+  lobbyTeam?: number;
   prevLethal: boolean;
   prevTactical: boolean;
   inputs: PlayerInput[];

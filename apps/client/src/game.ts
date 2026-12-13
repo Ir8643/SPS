@@ -466,7 +466,7 @@ export class Game {
         if (e.killer === this.myId && e.victim !== this.myId) this.onMyKill(e.victim, e.headshot);
         if (e.killer === this.myId && e.victim !== this.myId) {
           this.sfx.kill();
-          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : this.mode === "ffa" ? "+1" : this.mode === "harvest" ? "+50" : "+100";
+          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : this.mode === "ffa" ? "+1" : this.mode === "harvest" ? "+50" : this.mode === "infected" ? (this.teamOf(this.myId) === 1 ? "INFECTED +100" : "+50") : "+100";
           this.hud.popup(e.headshot ? `${pts} HEADSHOT` : pts);
         }
         if (e.victim === this.myId && e.killer !== this.myId && this.settings.killcam !== false) this.startKillcam(e.killer);
@@ -539,10 +539,13 @@ export class Game {
     else if (headshot && Math.random() < 0.35) announcer.say("headshot");
   }
 
+  private infectedSeen = -1;
+
   /** Close to the end of the match: the music picks up. */
   tense(): boolean {
     const m = MODES[this.mode];
     if (this.phase !== "playing") return false;
+    if (this.mode === "infected") return this.teamScore[0] <= 1 || (this.timeLeft > 0 && this.timeLeft <= 45);
     if (this.timeLeft > 0 && this.timeLeft <= 60) return true;
     const top = m.teams ? Math.max(...this.teamScore) : Math.max(0, ...this.latest.map((p) => p.level));
     return top >= m.scoreLimit * 0.8;
@@ -552,6 +555,16 @@ export class Game {
   private trackScore() {
     if (!MODES[this.mode].teams || this.phase !== "playing") return;
     const me = this.teamOf(this.myId) as 0 | 1;
+    if (this.mode === "infected") {
+      // Tell the player when they turn, and when they are the last one standing.
+      if (me === 1 && this.infectedSeen !== 1) {
+        this.hud.message(`<span style="color:#a3e635">${this.infectedSeen === 0 ? "You were infected." : "You start infected."}</span> Hunt the survivors!`, 3);
+        if (this.infectedSeen === 0) announcer.say("lost");
+      }
+      if (me === 0 && this.teamScore[0] === 1 && !this.saidLastKill) { this.saidLastKill = true; this.hud.message("You are the last survivor!", 3); }
+      this.infectedSeen = me;
+      return;
+    }
     const ours = this.teamScore[me], theirs = this.teamScore[(1 - me) as 0 | 1];
     const lead = Math.sign(ours - theirs);
     if (lead > 0 && this.lead <= 0 && ours > 0) announcer.say("lead");

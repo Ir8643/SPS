@@ -25,6 +25,8 @@ interface HistoryFrame {
 
 const COUNTDOWN = 3;
 const END_SCREEN = 12;
+/** The infected trade health for speed and a one-hit knife. */
+const INFECTED_HP = 100;
 const HISTORY = Math.ceil(MAX_REWIND * TICK_RATE) + 4;
 /** Movement speed multiplier while stunned. */
 const STUN_SLOW = 0.55;
@@ -284,6 +286,14 @@ export class Match extends DurableObject<Env> {
     this.resetWorld();
     for (const p of this.players.values()) {
       p.kills = 0; p.deaths = 0; p.score = 0; p.level = 0; p.inputs = [];
+      if (this.mode === "infected") { p.lobbyTeam = p.team; p.team = 0; }
+    }
+    if (this.mode === "infected") {
+      const list = [...this.players.values()];
+      const first = list[Math.floor(Math.random() * list.length)];
+      if (first) first.team = 1;
+    }
+    for (const p of this.players.values()) {
       this.equip(p);
       this.spawn(p);
     }
@@ -326,6 +336,8 @@ export class Match extends DurableObject<Env> {
     if (this.mode === "gungame" || this.mode === "teamgungame") {
       const w = this.ladderWeapon(p);
       p.weapon = newWeaponState([w, "knife"]);
+    } else if (this.mode === "infected" && p.team === 1) {
+      p.weapon = newWeaponState(["knife", "knife"]);
     } else {
       p.weapon = newWeaponState(p.loadout, p.att);
     }
@@ -358,8 +370,9 @@ export class Match extends DurableObject<Env> {
     p.stunUntil = 0;
     p.protectedUntil = this.now + PLAYER.spawnProtection;
     const keepLevel = p.weapon;
-    if (this.mode === "gungame" || this.mode === "teamgungame") this.equip(p);
-    else p.weapon = newWeaponState(p.loadout, p.att);
+    this.equip(p);
+    // The infected carry only a knife and a tactical.
+    if (this.mode === "infected" && p.team === 1) { p.lethalN = 0; p.hp = INFECTED_HP; }
     p.weapon.reserve = p.weapon.reserve.map((r) => Math.round(r * p.mods.reserveMult)) as [number, number];
     void keepLevel;
   }
@@ -371,7 +384,8 @@ export class Match extends DurableObject<Env> {
     const list = [...this.players.values()];
     let winnerTeam: number | null = null;
     let winnerId: string | null = null;
-    if (this.teams) winnerTeam = this.teamScore[0] === this.teamScore[1] ? null : this.teamScore[0] > this.teamScore[1] ? 0 : 1;
+    if (this.mode === "infected") winnerTeam = list.some((p) => p.team === 0) ? 0 : 1;
+    else if (this.teams) winnerTeam = this.teamScore[0] === this.teamScore[1] ? null : this.teamScore[0] > this.teamScore[1] ? 0 : 1;
     else winnerId = [...list].sort((a, b) => b.score - a.score || b.kills - a.kills)[0]?.id ?? null;
     const result: MatchResult = {
       winnerTeam, winnerId,
@@ -379,6 +393,7 @@ export class Match extends DurableObject<Env> {
     };
     this.lastResult = result;
     for (const p of list) this.send(p, { t: "end", result });
+    for (const p of list) if (p.lobbyTeam !== undefined) { p.team = p.lobbyTeam; p.lobbyTeam = undefined; }
     this.broadcastLobby();
     void saveMatch(this.env, {
       code: this.code, mode: this.mode, map: this.mapId, winnerTeam, startedAt: this.startedWall,
@@ -422,8 +437,9 @@ export class Match extends DurableObject<Env> {
       }
       for (const input of batch) this.simulate(p, input, frozen);
 
-      if (p.alive && now - p.lastDamageAt > p.mods.regenDelay && p.hp < PLAYER.maxHealth) {
-        p.hp = Math.min(PLAYER.maxHealth, p.hp + p.mods.regenRate * TICK_SECONDS);
+      const maxHp = this.mode === "infected" && p.team === 1 ? INFECTED_HP : PLAYER.maxHealth;
+      if (p.alive && now - p.lastDamageAt > p.mods.regenDelay && p.hp < maxHp) {
+        p.hp = Math.min(maxHp, p.hp + p.mods.regenRate * TICK_SECONDS);
       }
     }
 
@@ -439,7 +455,7 @@ export class Match extends DurableObject<Env> {
       const info = MODES[this.mode];
       const elapsed = now - this.startedAt;
       const top = this.teams ? Math.max(...this.teamScore) : Math.max(0, ...list.map((p) => p.score));
-      if (top >= info.scoreLimit || elapsed >= info.timeLimit) this.endMatch();
+      if (this.mode === "infected" ? elapsed >= info.timeLimit || !list.some((p) => p.team === 0) : top >= info.scoreLimit || elapsed >= info.timeLimit) this.endMatch();
     }
 
     if (this.tick % SNAPSHOT_EVERY === 0) this.snapshot();
@@ -452,7 +468,7 @@ export class Match extends DurableObject<Env> {
     const canMove = p.alive && !frozen;
     const stunned = p.stunUntil > this.now;
     p.move = stepMovement(p.move, input, TICK_SECONDS, {
-      boxes: this.map.boxes, speedMult: w.moveMult * p.mods.speedMult * (stunned ? STUN_SLOW : 1), ads: p.weapon.ads > 0.5, canMove,
+      boxes: this.map.boxes, speedMult: w.moveMult * p.mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1), ads: p.weapon.ads > 0.5, canMove,
     });
     if (canMove) {
       if (input.lethal && !p.prevLethal && p.lethalN > 0) { p.lethalN--; this.throwGear(p, input, p.lethal); }
@@ -579,6 +595,13 @@ export class Match extends DurableObject<Env> {
     victim.respawnAt = this.now + (this.mode === "range" ? 1.2 : PLAYER.respawnTime);
     const trick = isTricking(by.move);
     this.events.push({ e: "kill", killer: by.id, victim: victim.id, weapon: wid, headshot: zone === "head", trick });
+    // Infected: any survivor death turns them.
+    if (this.mode === "infected" && victim.team === 0) {
+      victim.team = 1;
+      this.events.push({ e: "msg", text: `${victim.name} was infected` });
+      const left = [...this.players.values()].filter((p) => p.team === 0);
+      if (left.length === 1) this.events.push({ e: "msg", text: `${left[0]!.name} is the last survivor!` });
+    }
     if (by === victim) {
       if (!this.teams) by.score = Math.max(0, by.score - 1);
       if (this.mode === "ffa") by.level = by.score;
@@ -625,6 +648,9 @@ export class Match extends DurableObject<Env> {
         by.score = by.level;
         if (by.level < GUN_GAME_LADDER.length) this.promote(by);
         break;
+      case "infected":
+        by.score += by.team === 1 ? 100 : 50;
+        break;
       case "teamgungame":
         this.teamScore[by.team as 0 | 1]++;
         by.score += 100;
@@ -632,6 +658,26 @@ export class Match extends DurableObject<Env> {
         for (const mate of this.players.values()) if (mate.team === by.team && mate.alive) this.promote(mate);
         break;
     }
+  }
+
+  // ---------------------------------------------------------------- infected
+
+  /** Keep the head count in teamScore (survivors, infected), refill the infected if they all left, and pay survivors for staying alive. */
+  private stepInfected(frozen: boolean) {
+    const list = [...this.players.values()];
+    let infected = list.filter((p) => p.team === 1);
+    const survivors = list.filter((p) => p.team === 0);
+    if (this.phase === "playing" && !infected.length && survivors.length >= 2) {
+      const pick = survivors[Math.floor(Math.random() * survivors.length)]!;
+      pick.team = 1;
+      this.equip(pick);
+      pick.lethalN = 0;
+      pick.hp = Math.min(pick.hp, INFECTED_HP);
+      this.events.push({ e: "msg", text: `${pick.name} is now infected` });
+      infected = [pick];
+    }
+    this.teamScore = [list.filter((p) => p.team === 0).length, infected.length];
+    if (!frozen && this.phase === "playing" && this.tick % (60 * 5) === 0) for (const p of survivors) if (p.alive && p.team === 0) p.score += 10;
   }
 
   // ---------------------------------------------------------------- hotzone
@@ -736,6 +782,7 @@ export class Match extends DurableObject<Env> {
     this.pulses = this.pulses.filter((p) => p.until > now);
     if (this.zonePoints.length && !frozen) this.stepZone();
     if (this.mode === "harvest" && !frozen) this.stepCores();
+    if (this.mode === "infected") this.stepInfected(frozen);
     if (this.mortars.length) {
       const due = this.mortars.filter((m) => m.time <= now);
       this.mortars = this.mortars.filter((m) => m.time > now);

@@ -1,4 +1,4 @@
-export type ModeId = "tdm" | "ffa" | "range" | "harvest" | "hotzone" | "gungame" | "teamgungame" | "slipstream";
+export type ModeId = "tdm" | "ffa" | "range" | "harvest" | "hotzone" | "gungame" | "teamgungame" | "slipstream" | "infected";
 
 export interface ModeInfo {
   id: ModeId;
@@ -17,6 +17,7 @@ export const MODES: Record<ModeId, ModeInfo> = {
   hotzone: { id: "hotzone", name: "Hotzone", teams: true, scoreLimit: 150, timeLimit: 600, blurb: "Hold the glowing zone alone to score a point a second. It moves every minute. First to 150." },
   gungame: { id: "gungame", name: "Gun Game", teams: false, scoreLimit: 16, timeLimit: 600, blurb: "Every kill gives you the next gun. Finish with a knife kill. Getting knifed sets you back." },
   teamgungame: { id: "teamgungame", name: "Team Gun Game", teams: true, scoreLimit: 16, timeLimit: 600, blurb: "Gun Game, but your team shares the ladder." },
+  infected: { id: "infected", name: "Infected", teams: true, scoreLimit: 0, timeLimit: 240, blurb: "One player starts infected: fast, knife only. Everyone they kill joins them. Survive to the end to win." },
   slipstream: { id: "slipstream", name: "Slipstream", teams: true, scoreLimit: 60, timeLimit: 480, blurb: "TDM where kills while sliding, in the air or after a mantle count double. First to 60." },
 };
 export const MODE_IDS = Object.keys(MODES) as ModeId[];

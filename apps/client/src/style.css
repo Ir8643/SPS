@@ -296,3 +296,6 @@ body.cb #dmgnums .mark.enemy { color: #ffc35c; }
 .end-mine { display: flex; gap: 8px; margin: 10px 0 4px; flex-wrap: wrap; }
 .end-mine div { flex: 1 1 70px; background: rgba(255,255,255,0.05); border-radius: 8px; padding: 6px 8px; font-size: 11px; color: var(--muted, #9aa3b2); text-align: center; }
 .end-mine b { display: block; font-size: 18px; color: #fff; }
+#score .infected .vs { font-size: 9px; letter-spacing: 0.08em; }
+#score .infected span:first-child { text-align: right; }
+#score .infected span:last-child { text-align: left; }
