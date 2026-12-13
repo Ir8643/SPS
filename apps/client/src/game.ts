@@ -503,6 +503,15 @@ export class Game {
     else if (headshot && Math.random() < 0.35) announcer.say("headshot");
   }
 
+  /** Close to the end of the match: the music picks up. */
+  tense(): boolean {
+    const m = MODES[this.mode];
+    if (this.phase !== "playing") return false;
+    if (this.timeLeft > 0 && this.timeLeft <= 60) return true;
+    const top = m.teams ? Math.max(...this.teamScore) : Math.max(0, ...this.latest.map((p) => p.level));
+    return top >= m.scoreLimit * 0.8;
+  }
+
   /** Lead changes and match point, for the announcer. */
   private trackScore() {
     if (!MODES[this.mode].teams || this.phase !== "playing") return;
