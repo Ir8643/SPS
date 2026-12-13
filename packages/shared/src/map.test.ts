@@ -14,7 +14,7 @@ describe("maps", () => {
       }
     });
   }
-  it("has eight maps", () => expect(MAP_IDS.length).toBe(8));
+  it("has nine maps", () => expect(MAP_IDS.length).toBe(9));
 });
 
 describe("rooftops", () => {
@@ -73,4 +73,29 @@ describe("ziplines", () => {
     expect(s.pos.y).toBeCloseTo(5, 1);
     expect(s.pos.z).toBeGreaterThan(10);
   });
+});
+
+describe("every zipline", () => {
+  for (const id of MAP_IDS) {
+    for (const [i, z] of (MAPS[id].zips ?? []).entries()) {
+      it(`${id} zip ${i}: ride from a to b and land standing`, async () => {
+        const { TICK_SECONDS, ZIP, emptyInput, newMoveState, stepMovement } = await import("./index.ts");
+        const map = MAPS[id];
+        const ctx = { boxes: map.boxes, zips: map.zips, speedMult: 1, ads: false, canMove: true };
+        // Start just under the a end, in the air, looking toward b.
+        let s = newMoveState({ x: z.a.x, y: z.a.y - ZIP.hang - 0.2, z: z.a.z });
+        s.grounded = false;
+        const yaw = Math.atan2(-(z.b.x - z.a.x), -(z.b.z - z.a.z));
+        let rode = false;
+        for (let t = 0; t < 600; t++) {
+          s = stepMovement(s, { ...emptyInput(t), yaw }, TICK_SECONDS, ctx);
+          if (s.zip === i) rode = true;
+          if (rode && s.zip < 0 && s.grounded) break;
+        }
+        expect(rode).toBe(true);
+        expect(s.grounded).toBe(true);
+        expect(Math.hypot(s.pos.x - z.b.x, s.pos.z - z.b.z)).toBeLessThan(5);
+      });
+    }
+  }
 });
