@@ -59,6 +59,7 @@ let ready = false;
 let account: Account | null = null;
 let settingsReturn: "menu" | "pause" | "lobby" = "menu";
 let pendingBots = 0;
+let pendingMode: LobbyState["mode"] | null = null;
 
 type ScreenId = "menu" | "lobby" | "pause" | "settings" | "controls" | "end" | "profile" | "armory" | null;
 let backdrop: MenuBackdrop | null = null;
@@ -90,7 +91,8 @@ function playerName() {
   return n;
 }
 
-$("quick").onclick = () => { pendingBots = 5; void joinMatch(randomCode(), true); };
+$("quick").onclick = () => { pendingBots = 5; pendingMode = null; void joinMatch(randomCode(), true); };
+$("range").onclick = () => { pendingBots = 4; pendingMode = "range"; void joinMatch(randomCode(), true); };
 $("create").onclick = () => void joinMatch(randomCode(), false);
 $("join").onclick = () => {
   const code = $<HTMLInputElement>("code").value.trim().toLowerCase();
@@ -149,6 +151,8 @@ function onServer(m: ServerMessage) {
       updateLobby(m.lobby);
       show("lobby");
       if (pendingBots > 0) {
+        if (pendingMode) conn?.send({ t: "config", mode: pendingMode });
+        pendingMode = null;
         for (let i = 0; i < pendingBots; i++) conn?.send({ t: "addBot" });
         pendingBots = 0;
         setTimeout(() => conn?.send({ t: "start" }), 300);
@@ -443,7 +447,8 @@ function showEnd(r: MatchResult) {
   const rows = [...r.players].sort((a, b) => b.score - a.score || b.kills - a.kills)
     .map((p) => `<tr class="${p.id === myId ? "me" : ""}"><td>${esc(p.name)}</td><td>${teams ? (p.team === 0 ? "Blue" : "Red") : ""}</td><td>${p.score}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`).join("");
   $("end-board").innerHTML = `<table><tr><th>Player</th><th>${teams ? "Team" : ""}</th><th>Score</th><th>K</th><th>D</th></tr>${rows}</table>`;
-  if (me && game) {
+  // Range kills are practice: no XP or challenge progress.
+  if (me && game && lobby.mode !== "range") {
     const stats = { ...game.stats, score: me.score };
     const before = levelOf(career.xp).level;
     const prevCareer = JSON.parse(JSON.stringify(career)) as typeof career;

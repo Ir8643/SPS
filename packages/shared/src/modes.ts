@@ -1,4 +1,4 @@
-export type ModeId = "tdm" | "ffa" | "hotzone" | "gungame" | "teamgungame" | "slipstream";
+export type ModeId = "tdm" | "ffa" | "range" | "hotzone" | "gungame" | "teamgungame" | "slipstream";
 
 export interface ModeInfo {
   id: ModeId;
@@ -12,6 +12,7 @@ export interface ModeInfo {
 export const MODES: Record<ModeId, ModeInfo> = {
   tdm: { id: "tdm", name: "Team Deathmatch", teams: true, scoreLimit: 40, timeLimit: 480, blurb: "Kill the other team. First to 40 kills." },
   ffa: { id: "ffa", name: "Free-for-all", teams: false, scoreLimit: 20, timeLimit: 480, blurb: "Everyone for themselves. First to 20 kills." },
+  range: { id: "range", name: "Firing Range", teams: false, scoreLimit: 999, timeLimit: 1800, blurb: "Practice on moving targets. They don't shoot back." },
   hotzone: { id: "hotzone", name: "Hotzone", teams: true, scoreLimit: 150, timeLimit: 600, blurb: "Hold the glowing zone alone to score a point a second. It moves every minute. First to 150." },
   gungame: { id: "gungame", name: "Gun Game", teams: false, scoreLimit: 16, timeLimit: 600, blurb: "Every kill gives you the next gun. Finish with a knife kill. Getting knifed sets you back." },
   teamgungame: { id: "teamgungame", name: "Team Gun Game", teams: true, scoreLimit: 16, timeLimit: 600, blurb: "Gun Game, but your team shares the ladder." },
