@@ -65,7 +65,7 @@ export function pad(at: Vec3, to: Vec3, lift = 1.6, r = 0.9): Pad {
   return { at, to, r, boost: { x: (to.x - at.x) / t, y: vy, z: (to.z - at.z) / t } };
 }
 
-export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard" | "foundry" | "rooftops" | "highwire" | "depot";
+export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard" | "foundry" | "rooftops" | "highwire" | "depot" | "reactor";
 
 const b = (x: number, z: number, w: number, d: number, h: number, y = 0, kind: Box["kind"] = "cover", color?: number): Box => ({
   min: { x: x - w / 2, y, z: z - d / 2 },
@@ -672,5 +672,77 @@ const depot = propMap({
   ]),
 ]);
 
-export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard, foundry, rooftops, highwire, depot };
+/** Reactor: a sealed core in the middle under a ring catwalk. Pads throw you onto the core, ziplines cross over it. */
+const C_CORE = 0x2f7f86, C_PIPE = 0x8a5a3c;
+const reactor = propMap({
+  id: "reactor", name: "Reactor", half: 28, sky: 0x1c2733, ground: 0x4d5357, credit: TOON,
+  boxes: [
+    ...perimeter(28, 7, C_DARK),
+    // The core (roof 3.5 m) with a cap to hide behind on top.
+    b(0, 0, 6, 6, 3.5, 0, "wall", C_STEEL),
+    b(0, 0, 2, 2, 1.1, 3.5, "cover", C_CORE),
+    ...mirrored([
+      // Ring catwalk at 4.3 m: the south run, the west run (mirrored into north and east).
+      b(0, -9, 20, 2.2, 0.3, 4, "platform", C_STEEL),
+      b(-9, 0, 2.2, 15.8, 0.3, 4, "platform", C_STEEL),
+      // Low rails along the outer edge of the catwalk.
+      b(-4, -9.95, 4, 0.3, 1, 4.3, "cover", C_DARK),
+      b(-9.95, 3, 0.3, 4, 1, 4.3, "cover", C_DARK),
+      // Corner guards: zipline riders hit these and drop onto the catwalk.
+      b(-9.4, -9.95, 1.5, 0.3, 1.4, 4.3, "cover", C_DARK),
+      b(-9.95, -9.25, 0.3, 1.4, 1.4, 4.3, "cover", C_DARK),
+      b(9.4, -9.95, 1.5, 0.3, 1.4, 4.3, "cover", C_DARK),
+      b(9.95, -9.25, 0.3, 1.4, 1.4, 4.3, "cover", C_DARK),
+      // Pillars under the catwalk corners.
+      b(-9, -9, 0.8, 0.8, 4, 0, "wall", C_DARK),
+      b(9, -9, 0.8, 0.8, 4, 0, "wall", C_DARK),
+      // Way up: crate, then a steel step, then onto the catwalk.
+      b(5.5, -12.5, 1.6, 1.6, 1.5, 0, "crate", C_WOOD),
+      b(5.5, -10.8, 1.6, 1.4, 2.9, 0, "wall", C_STEEL),
+      // Cooling tower (no way up) and a pump house with a step onto its roof.
+      b(-20, -19, 7, 7, 9, 0, "wall", C_CONCRETE),
+      b(20, -19, 6, 5, 2.6, 0, "wall", C_BRICK2),
+      b(16.5, -19, 1.2, 1.2, 1.2, 0, "crate", C_WOOD),
+      // Pipe runs and ground cover.
+      b(-14, -5, 6, 1, 1.1, 0, "cover", C_PIPE),
+      b(14, -2, 1, 6, 1.1, 0, "cover", C_PIPE),
+      b(-17, 4, 1, 6, 2.2, 0, "wall", C_CONCRETE),
+      b(-15, -12, 1.4, 1.4, 1.4, 0, "crate", C_WOOD),
+      b(11, -16, 1, 4, 2.2, 0, "wall", C_CONCRETE),
+      b(-5, -15, 3, 1, 1.15, 0, "cover", C_CONCRETE),
+      // Spawn cover.
+      b(0, -21, 6, 1, 1.2, 0, "cover", C_CONCRETE),
+    ]),
+  ],
+  zones: [
+    // Live conduits along the core's flanks.
+    { kind: "shock", min: { x: 3, z: -1.5 }, max: { x: 4.4, z: 1.5 }, dps: 45 },
+    { kind: "shock", min: { x: -4.4, z: -1.5 }, max: { x: -3, z: 1.5 }, dps: 45 },
+  ],
+  pads: [
+    // Onto the core from each side.
+    pad({ x: 0, y: 0, z: -6.4 }, { x: 0, y: 3.5, z: -2 }),
+    pad({ x: 0, y: 0, z: 6.4 }, { x: 0, y: 3.5, z: 2 }),
+  ],
+  zips: [
+    // Catwalk corner to catwalk corner, crossing over the core.
+    { a: { x: -9, y: 7.15, z: -9 }, b: { x: 9, y: 7.15, z: 9 } },
+    { a: { x: 9, y: 7.15, z: -9 }, b: { x: -9, y: 7.15, z: 9 } },
+  ],
+  spawns: [
+    [{ x: -6, y: 0, z: -25 }, { x: 0, y: 0, z: -25 }, { x: 6, y: 0, z: -25 }, { x: -12, y: 0, z: -25 }, { x: 12, y: 0, z: -25 }, { x: -9, y: 0, z: -22 }],
+    [{ x: 6, y: 0, z: 25 }, { x: 0, y: 0, z: 25 }, { x: -6, y: 0, z: 25 }, { x: 12, y: 0, z: 25 }, { x: -12, y: 0, z: 25 }, { x: 9, y: 0, z: 22 }],
+  ],
+}, [
+  ...mirrorProps([
+    { id: "props:StreetLight", x: -25, z: -12 },
+    { id: "props:ExplodingBarrel", x: -12, z: -14 },
+    { id: "props:ExplodingBarrel", x: 15, z: -8 },
+    { id: "props:TrafficCone", x: 2.5, z: -13 },
+    { id: "props:Pallet", x: 6, z: -19 },
+    { id: "props:Debris_Tires", x: 24, z: -25 },
+  ]),
+]);
+
+export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard, foundry, rooftops, highwire, depot, reactor };
 export const MAP_IDS = Object.keys(MAPS) as MapId[];
