@@ -15,6 +15,7 @@ import { saveMatch, verifyUser, type SupabaseEnv } from "./supabase.ts";
 
 export interface Env extends SupabaseEnv {
   MATCH: DurableObjectNamespace;
+  DIRECTORY: DurableObjectNamespace;
   ASSETS: Fetcher;
 }
 
@@ -39,6 +40,9 @@ export class Match extends DurableObject<Env> {
   private mode: ModeId = "tdm";
   private tod: TimeOfDay = "default";
   private botSkill: BotSkill = "normal";
+  /** Shown in the match browser and offered to quick play. */
+  private listed = false;
+  private lastReport = 0;
   private mapId: MapId = "yard";
   private tick = 0;
   private phaseEndsAt = 0;
@@ -133,6 +137,8 @@ export class Match extends DurableObject<Env> {
     if (this.phase === "playing") this.events.push({ e: "msg", text: `${p.name} left` });
     const humans = [...this.players.values()].filter((x) => !x.bot);
     if (humans.length === 0) {
+      this.unlist();
+      this.listed = false;
       this.players.clear();
       this.phase = "lobby";
       this.botCount = 0;
@@ -190,7 +196,7 @@ export class Match extends DurableObject<Env> {
     const vote = this.phase === "ended" && this.voteOptions.length
       ? { options: this.voteOptions, counts: this.voteOptions.map((m) => [...this.votes.values()].filter((v) => v === m).length) }
       : undefined;
-    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod, bots: this.botSkill };
+    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod, bots: this.botSkill, listed: this.listed };
   }
 
   private broadcastLobby() {
@@ -229,6 +235,11 @@ export class Match extends DurableObject<Env> {
         if (msg.map && MAP_IDS.includes(msg.map)) this.mapId = msg.map;
         if (msg.tod && TIMES_OF_DAY.includes(msg.tod)) this.tod = msg.tod;
         if (msg.bots && BOT_SKILLS.includes(msg.bots)) this.botSkill = msg.bots;
+        if (typeof msg.listed === "boolean" && msg.listed !== this.listed) {
+          this.listed = msg.listed;
+          if (!this.listed) this.unlist();
+          this.lastReport = 0;
+        }
         this.broadcastLobby();
         break;
       case "start":
@@ -468,6 +479,7 @@ export class Match extends DurableObject<Env> {
     }
 
     if (this.tick % SNAPSHOT_EVERY === 0) this.snapshot();
+    if (this.listed && now - this.lastReport > 4) { this.lastReport = now; this.report(); }
   }
 
   private simulate(p: Player, input: PlayerInput, frozen: boolean) {
@@ -670,6 +682,21 @@ export class Match extends DurableObject<Env> {
         for (const mate of this.players.values()) if (mate.team === by.team && mate.alive) this.promote(mate);
         break;
     }
+  }
+
+  // ---------------------------------------------------------------- match browser
+
+  private directory() { return this.env.DIRECTORY?.get(this.env.DIRECTORY.idFromName("global")); }
+
+  private report() {
+    const list = [...this.players.values()];
+    const host = list.filter((p) => !p.bot).sort((a, b) => a.joinedAt - b.joinedAt)[0];
+    const body = { code: this.code, mode: this.mode, map: this.mapId, phase: this.phase, humans: list.filter((p) => !p.bot).length, bots: list.filter((p) => p.bot).length, host: host?.name ?? "" };
+    void this.directory()?.fetch("https://directory/report", { method: "POST", body: JSON.stringify(body) }).catch(() => {});
+  }
+
+  private unlist() {
+    void this.directory()?.fetch("https://directory/remove", { method: "POST", body: JSON.stringify({ code: this.code }) }).catch(() => {});
   }
 
   // ---------------------------------------------------------------- infected

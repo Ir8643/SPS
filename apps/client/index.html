@@ -23,8 +23,8 @@
           <h1>SPS<span>3v3 arena shooter</span></h1>
           <label>Callsign <input id="name" maxlength="16" placeholder="Your name" autocomplete="nickname" /></label>
           <div id="invite-banner" class="invite" hidden><span>You're invited to match <b id="invite-code"></b></span><button id="invite-join" class="primary">Join now</button></div>
-          <button id="quick" class="primary big">Quick play vs bots</button>
-          <div class="row"><button id="create">Create private match</button><button id="range" class="ghost">Firing range</button></div>
+          <button id="quick" class="primary big">Quick play</button>
+          <div class="row"><button id="browse">Browse matches</button><button id="create">Create private match</button><button id="range" class="ghost">Firing range</button></div>
           <div class="row"><input id="code" maxlength="32" placeholder="Match code" /><button id="join">Join</button></div>
           <div class="row small">
             <button id="open-armory" class="ghost">Loadout</button>
@@ -46,6 +46,15 @@
           <div id="daily" class="daily"></div>
           <div id="leaderboard"></div>
         </div>
+      </div>
+    </div>
+
+    <div id="browser" class="screen" hidden>
+      <div class="panel">
+        <h2>Match browser</h2>
+        <p class="muted">Public matches. Bots step aside when people join.</p>
+        <div id="browser-list" class="browser-list"></div>
+        <div class="row end"><button id="browser-host">Host a public match</button><button id="browser-back" class="primary">Back</button></div>
       </div>
     </div>
 
@@ -116,6 +125,7 @@
           <button id="add-bot" class="host-only">Add bot</button>
           <button id="remove-bot" class="host-only">Remove bot</button>
           <button id="fill-bots" class="host-only">Fill with bots</button>
+          <label class="check host-only"><input id="listed" type="checkbox" /> Show in match browser</label>
         </div>
         <h3>Loadout</h3>
         <div id="loadout-note" class="muted"></div>

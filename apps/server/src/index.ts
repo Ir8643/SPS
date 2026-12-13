@@ -1,6 +1,7 @@
+import { Directory } from "./directory.ts";
 import { Match, type Env } from "./match.ts";
 
-export { Match };
+export { Directory, Match };
 
 const MATCH_ID = /^[a-z0-9-]{1,32}$/i;
 
@@ -16,6 +17,12 @@ export default {
         supabaseUrl: env.SUPABASE_URL ?? null,
         supabaseAnonKey: env.SUPABASE_ANON_KEY ?? null,
       });
+    }
+
+    if (url.pathname === "/api/lobbies" && request.method === "GET") {
+      // Listed matches for the match browser and quick play.
+      const res = await env.DIRECTORY.get(env.DIRECTORY.idFromName("global")).fetch("https://directory/list");
+      return new Response(res.body, { headers: { "content-type": "application/json", "cache-control": "no-store" } });
     }
 
     const m = url.pathname.match(/^\/match\/([^/]+)$/);

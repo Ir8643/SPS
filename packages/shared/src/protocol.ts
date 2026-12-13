@@ -54,6 +54,8 @@ export interface LobbyState {
   /** Lighting for the match: the map's own look, dusk or night. */
   tod?: TimeOfDay;
   bots?: BotSkill;
+  /** Shown in the match browser. */
+  listed?: boolean;
   /** Next-map vote, shown on the end screen. */
   vote?: { options: MapId[]; counts: number[] };
 }
@@ -141,7 +143,7 @@ export type ClientMessage =
   | { t: "loadout"; primary: WeaponId; secondary: WeaponId; lethal?: LethalId; tactical?: TacticalId; perks?: string[]; att?: [string | null, string | null] }
   | { t: "team"; team: number }
   | { t: "ready"; ready: boolean }
-  | { t: "config"; mode?: ModeId; map?: MapId; tod?: TimeOfDay; bots?: BotSkill }
+  | { t: "config"; mode?: ModeId; map?: MapId; tod?: TimeOfDay; bots?: BotSkill; listed?: boolean }
   | { t: "start" }
   | { t: "vote"; map: MapId }
   | { t: "addBot" }

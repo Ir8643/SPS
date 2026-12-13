@@ -3,7 +3,7 @@ import {
   PERKS, PERK_TIERS, validPerks, type PerkId,
   GEAR, LETHAL_IDS, TACTICAL_IDS, type GearId, type LethalId, type TacticalId,
   MAPS, MAP_IDS, MODES, MODE_IDS, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
-  sourceName, type KillSource, type LobbyState, type TimeOfDay, type BotSkill, type MatchResult, type ServerMessage, type WeaponId,
+  sourceName, type KillSource, type LobbyState, type TimeOfDay, type BotSkill, type ModeId, type MapId, type MatchResult, type ServerMessage, type WeaponId,
 } from "@sps/shared";
 import { Sfx } from "./audio.ts";
 import { Music } from "./music.ts";
@@ -66,12 +66,13 @@ let settingsReturn: "menu" | "pause" | "lobby" = "menu";
 let pendingBots = 0;
 let pendingMode: LobbyState["mode"] | null = null;
 
-type ScreenId = "menu" | "lobby" | "pause" | "settings" | "controls" | "end" | "profile" | "armory" | null;
+type ScreenId = "menu" | "lobby" | "pause" | "settings" | "controls" | "end" | "profile" | "armory" | "browser" | null;
 let backdrop: MenuBackdrop | null = null;
 function show(screen: ScreenId) {
   // One WebGL scene at a time: phones have little GPU memory to spare.
   if (screen === "menu" && !backdrop) backdrop = new MenuBackdrop($("menu"), "downtown", resolveQuality(settings.quality));
-  for (const id of ["menu", "lobby", "pause", "settings", "controls", "end", "profile", "armory"]) $(id).hidden = id !== screen;
+  for (const id of ["menu", "lobby", "pause", "settings", "controls", "end", "profile", "armory", "browser"]) $(id).hidden = id !== screen;
+  if (screen !== "browser" && browserTimer) { clearInterval(browserTimer); browserTimer = 0; }
   if (audioReady && !game && screen && screen !== "end") music.play("menu");
   document.body.classList.toggle("unlocked", screen === null && !!game && !game.locked);
 }
@@ -105,9 +106,39 @@ function playerName() {
   return n;
 }
 
-$("quick").onclick = () => { pendingBots = 5; pendingMode = null; void joinMatch(randomCode(), true); };
-$("range").onclick = () => { pendingBots = 4; pendingMode = "range"; void joinMatch(randomCode(), true); };
-$("create").onclick = () => void joinMatch(randomCode(), false);
+/** Quick play: join the busiest public match with room, or host a new public one filled with bots. */
+$("quick").onclick = async () => {
+  const open = (await fetchLobbies()).filter((m) => m.mode !== "range" && m.phase !== "ended" && m.humans < 6);
+  if (open[0]) { pendingBots = 0; pendingMode = null; pendingListed = false; void joinMatch(open[0].code, false); return; }
+  pendingBots = 5; pendingMode = null; pendingListed = true; void joinMatch(randomCode(), true);
+};
+$("browse").onclick = () => { show("browser"); void renderBrowser(); browserTimer = window.setInterval(() => void renderBrowser(), 5000); };
+$("browser-back").onclick = () => show("menu");
+$("browser-host").onclick = () => { pendingListed = true; void joinMatch(randomCode(), false); };
+$("range").onclick = () => { pendingListed = false; pendingBots = 4; pendingMode = "range"; void joinMatch(randomCode(), true); };
+$("create").onclick = () => { pendingListed = false; void joinMatch(randomCode(), false); };
+
+// ------------------------------------------------------------ match browser
+
+interface Listed { code: string; mode: ModeId; map: MapId; phase: string; humans: number; bots: number; host: string }
+let browserTimer = 0;
+let pendingListed = false;
+
+async function fetchLobbies(): Promise<Listed[]> {
+  try {
+    const res = await fetch("/api/lobbies", { cache: "no-store" });
+    if (!res.ok) return [];
+    return ((await res.json()) as Listed[]).filter((m) => m.mode in MODES && m.map in MAPS);
+  } catch { return []; }
+}
+
+async function renderBrowser() {
+  const list = await fetchLobbies();
+  const el = $("browser-list");
+  if (!list.length) { el.innerHTML = `<p class="muted">No public matches right now. Host one, or use Quick play.</p>`; return; }
+  el.innerHTML = list.map((m) => `<div class="listed"><div><b>${esc(m.host || "Match")}</b> <span class="muted">${esc(MODES[m.mode].name)} &middot; ${esc(MAPS[m.map].name)}</span><br><span class="muted">${m.humans} player${m.humans === 1 ? "" : "s"}${m.bots ? `, ${m.bots} bot${m.bots === 1 ? "" : "s"}` : ""} &middot; ${m.phase === "playing" ? "in progress" : m.phase === "lobby" ? "in lobby" : esc(m.phase)}</span></div><button class="primary" data-code="${esc(m.code)}" ${m.humans >= 6 ? "disabled" : ""}>${m.humans >= 6 ? "Full" : "Join"}</button></div>`).join("");
+  for (const b of el.querySelectorAll<HTMLButtonElement>("button[data-code]")) b.onclick = () => { pendingListed = false; void joinMatch(b.dataset.code!, false); };
+}
 $("join").onclick = () => {
   const code = $<HTMLInputElement>("code").value.trim().toLowerCase();
   if (!/^[a-z0-9-]{1,32}$/.test(code)) { $("menu-error").textContent = "Codes use letters, numbers and dashes."; return; }
@@ -191,6 +222,7 @@ function onServer(m: ServerMessage) {
       myId = m.id;
       updateLobby(m.lobby);
       show("lobby");
+      if (pendingListed) { conn?.send({ t: "config", listed: true }); pendingListed = false; }
       if (pendingBots > 0) {
         if (pendingMode) conn?.send({ t: "config", mode: pendingMode });
         pendingMode = null;
@@ -279,6 +311,8 @@ function updateLobby(l: LobbyState) {
   const skillSel = $<HTMLSelectElement>("bot-skill");
   modeSel.disabled = mapSel.disabled = todSel.disabled = skillSel.disabled = !host;
   skillSel.value = l.bots ?? "normal";
+  $<HTMLInputElement>("listed").checked = !!l.listed;
+  $<HTMLInputElement>("listed").disabled = l.phase !== "lobby";
   modeSel.value = l.mode;
   mapSel.value = l.map;
   todSel.value = l.tod ?? "default";
@@ -308,6 +342,7 @@ void loadAssets();
 $<HTMLSelectElement>("mode").innerHTML = MODE_IDS.map((id) => `<option value="${id}">${MODES[id].name}</option>`).join("");
 $<HTMLSelectElement>("map").innerHTML = MAP_IDS.map((id) => `<option value="${id}">${MAPS[id].name}</option>`).join("");
 $<HTMLSelectElement>("mode").onchange = (e) => conn?.send({ t: "config", mode: (e.target as HTMLSelectElement).value as LobbyState["mode"] });
+$<HTMLInputElement>("listed").onchange = (e) => conn?.send({ t: "config", listed: (e.target as HTMLInputElement).checked });
 $<HTMLSelectElement>("bot-skill").onchange = (e) => conn?.send({ t: "config", bots: (e.target as HTMLSelectElement).value as BotSkill });
 $<HTMLSelectElement>("tod").onchange = (e) => conn?.send({ t: "config", tod: (e.target as HTMLSelectElement).value as TimeOfDay });
 $<HTMLSelectElement>("map").onchange = (e) => conn?.send({ t: "config", map: (e.target as HTMLSelectElement).value as LobbyState["map"] });
