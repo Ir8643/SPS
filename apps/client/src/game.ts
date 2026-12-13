@@ -6,7 +6,7 @@ import {
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
   jumpVelocity,
-  maxHealthFor, SPRAY, sprayHit,
+  maxHealthFor, SPRAY, sprayHit, modeLimits, MATCH_LENGTHS, type MatchLength,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
@@ -144,6 +144,14 @@ export class Game {
   private lethalPressed = false;
   private tacticalPressed = false;
 
+  private limits = modeLimits("tdm");
+  /** Lobby match length: sets the score limit the HUD and announcer use. */
+  setLength(length: MatchLength = "normal") {
+    this.limits = modeLimits(this.mode, length);
+    this.hud.scoreLimit = this.limits.scoreLimit;
+    if (length !== "normal") this.hud.tag += ` &middot; ${MATCH_LENGTHS[length].name}`;
+  }
+
   /** Hardcore: low health and a stripped HUD. */
   setHardcore(on: boolean) {
     this.hud.maxHp = maxHealthFor(on);
@@ -166,6 +174,8 @@ export class Game {
     this.map = MAPS[mapId];
     // One Shot has no gear or streaks: hide their HUD.
     document.body.classList.toggle("oneshot", mode === "oneshot");
+    this.limits = modeLimits(mode);
+    this.hud.scoreLimit = this.limits.scoreLimit;
     this.mods = perkMods(validPerks(settings.perks));
     this.quality = resolveQuality(settings.quality);
     this.dynRes = new DynamicResolution(this.quality);
@@ -666,7 +676,7 @@ export class Game {
         const mine = this.latest?.find((p) => p.id === this.myId)?.team ?? 0;
         if (e.start) { this.hud.medal(`Round ${e.start}`, "Fight"); this.lastAliveSaid = false; this.sfx.streak(true); }
         else if (e.winner === null || e.winner === undefined) { this.hud.medal("Round drawn"); announcer.say("roundDraw"); }
-        else if (e.winner === mine) { this.hud.medal("Round won", `${this.teamScore[mine as 0 | 1]} of ${MODES[this.mode].scoreLimit}`); announcer.say("roundWon"); this.sfx.streak(true); }
+        else if (e.winner === mine) { this.hud.medal("Round won", `${this.teamScore[mine as 0 | 1]} of ${this.limits.scoreLimit}`); announcer.say("roundWon"); this.sfx.streak(true); }
         else { this.hud.medal("Round lost"); announcer.say("roundLost"); this.sfx.streak(false); }
         break;
       }
@@ -699,7 +709,7 @@ export class Game {
     if (this.mode === "infected") return this.teamScore[0] <= 1 || (this.timeLeft > 0 && this.timeLeft <= 45);
     if (this.timeLeft > 0 && this.timeLeft <= 60) return true;
     const top = m.teams ? Math.max(...this.teamScore) : Math.max(0, ...this.latest.map((p) => p.level));
-    return top >= m.scoreLimit * 0.8;
+    return top >= this.limits.scoreLimit * 0.8;
   }
 
   /** Lead changes and match point, for the announcer. */
@@ -721,7 +731,7 @@ export class Game {
     if (lead > 0 && this.lead <= 0 && ours > 0) announcer.say("lead");
     if (lead < 0 && this.lead > 0) announcer.say("lost");
     this.lead = lead;
-    if (!this.saidLastKill && ours === MODES[this.mode].scoreLimit - 1) { this.saidLastKill = true; announcer.say("lastkill"); }
+    if (!this.saidLastKill && ours === this.limits.scoreLimit - 1) { this.saidLastKill = true; announcer.say("lastkill"); }
   }
 
   private chatOpen = false;

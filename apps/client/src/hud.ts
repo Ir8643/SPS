@@ -39,6 +39,8 @@ export class Hud {
   maxHp: number = PLAYER.maxHealth;
   /** Shown after the mode name. */
   tag = "";
+  /** Score limit for this match (after the lobby's match length). */
+  scoreLimit = 0;
 
   show(v: boolean) { this.root.style.display = v ? "block" : "none"; document.body.classList.toggle("ingame", v); }
 
@@ -71,12 +73,12 @@ export class Hud {
     } else if (mode === "elimination" && alive) {
       const ours = teamScore[myTeam as 0 | 1], theirs = teamScore[(1 - myTeam) as 0 | 1];
       const pips = (a: boolean[], cls: string) => `<span class="pips ${cls}">${a.map((x) => `<i class="${x ? "on" : ""}"></i>`).join("")}</span>`;
-      this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams">${pips(alive.us, "us")}<span class="us">${ours}</span><span class="vs">${info.scoreLimit}</span><span class="them">${theirs}</span>${pips(alive.them, "them")}</div>`;
+      this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams">${pips(alive.us, "us")}<span class="us">${ours}</span><span class="vs">${this.scoreLimit}</span><span class="them">${theirs}</span>${pips(alive.them, "them")}</div>`;
     } else if (info.teams) {
       const ours = teamScore[myTeam as 0 | 1], theirs = teamScore[(1 - myTeam) as 0 | 1];
-      this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams"><span class="us">${ours}</span><span class="vs">${info.scoreLimit}</span><span class="them">${theirs}</span></div>`;
+      this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams"><span class="us">${ours}</span><span class="vs">${this.scoreLimit}</span><span class="them">${theirs}</span></div>`;
     } else {
-      this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams"><span class="us">${me?.level ?? 0}</span><span class="vs">${info.scoreLimit}</span><span class="them" title="leader">${leader?.level ?? 0}</span></div>`;
+      this.score.innerHTML = `<div class="mode">${esc(info.name)}${this.tag} &middot; ${m}:${s}</div><div class="teams"><span class="us">${me?.level ?? 0}</span><span class="vs">${this.scoreLimit}</span><span class="them" title="leader">${leader?.level ?? 0}</span></div>`;
     }
   }
 

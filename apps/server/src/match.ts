@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
+  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -49,6 +49,8 @@ export class Match extends DurableObject<Env> {
   private mode: ModeId = "tdm";
   private tod: TimeOfDay = "default";
   private hardcore = false;
+  private length: MatchLength = "normal";
+  private limits() { return modeLimits(this.mode, this.length); }
   private botSkill: BotSkill = "normal";
   /** Shown in the match browser and offered to quick play. */
   private listed = false;
@@ -214,7 +216,7 @@ export class Match extends DurableObject<Env> {
     const vote = this.phase === "ended" && this.voteOptions.length
       ? { options: this.voteOptions, counts: this.voteOptions.map((m) => [...this.votes.values()].filter((v) => v === m).length) }
       : undefined;
-    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod, bots: this.botSkill, listed: this.listed, hardcore: this.hardcore || undefined, autoStart: this.autoStartAt ? Math.max(0, this.autoStartAt - this.now) : undefined };
+    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod, bots: this.botSkill, listed: this.listed, hardcore: this.hardcore || undefined, length: this.length === "normal" ? undefined : this.length, autoStart: this.autoStartAt ? Math.max(0, this.autoStartAt - this.now) : undefined };
   }
 
   private broadcastLobby() {
@@ -254,6 +256,7 @@ export class Match extends DurableObject<Env> {
         if (msg.tod && TIMES_OF_DAY.includes(msg.tod)) this.tod = msg.tod;
         if (msg.bots && BOT_SKILLS.includes(msg.bots)) this.botSkill = msg.bots;
         if (typeof msg.hardcore === "boolean") this.hardcore = msg.hardcore;
+        if (msg.length && MATCH_LENGTH_IDS.includes(msg.length)) this.length = msg.length;
         if (typeof msg.listed === "boolean" && msg.listed !== this.listed) {
           this.listed = msg.listed;
           if (!this.listed) this.unlist();
@@ -517,7 +520,7 @@ export class Match extends DurableObject<Env> {
     if (this.history.length > HISTORY) this.history.shift();
 
     if (this.phase === "playing") {
-      const info = MODES[this.mode];
+      const info = this.limits();
       const elapsed = now - this.startedAt;
       const top = this.teams ? Math.max(...this.teamScore) : Math.max(0, ...list.map((p) => p.score));
       if (this.mode === "oneshot") {
@@ -1126,7 +1129,7 @@ export class Match extends DurableObject<Env> {
     }));
     const events = this.events;
     this.events = [];
-    let timeLeft = this.phase === "playing" ? Math.max(0, MODES[this.mode].timeLimit - (this.now - this.startedAt)) : MODES[this.mode].timeLimit;
+    let timeLeft = this.phase === "playing" ? Math.max(0, this.limits().timeLimit - (this.now - this.startedAt)) : this.limits().timeLimit;
     // Elimination shows the round clock (frozen during the break), never past the match clock.
     if (this.mode === "elimination") timeLeft = Math.min(timeLeft, this.roundBreakUntil ? 0 : Math.max(0, ELIM_ROUND - Math.max(0, this.now - this.roundStart)));
     const world = this.worldState();
