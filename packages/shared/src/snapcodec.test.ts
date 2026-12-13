@@ -4,7 +4,7 @@ import type { NetPlayer } from "./protocol.ts";
 
 const mk = (i: number): NetPlayer => ({
   id: `p${i}`, pos: { x: -28.37 + i, y: 1.234, z: 25.5 - i }, yaw: -2.5 + i, pitch: -0.4 + i * 0.1, hp: 150 - i * 20, alive: i !== 3, team: i % 2,
-  weapon: i % 2 ? "hornet" : "vanta", crouch: i === 1, slide: i === 2, ads: i === 4, kills: i * 3, deaths: i, score: i * 100, level: i, ping: 40 + i, loud: i === 5, zip: i === 3,
+  weapon: i % 2 ? "hornet" : "vanta", crouch: i === 1, slide: i === 2, ads: i === 4, kills: i * 3, deaths: i, score: i * 100, level: i, ping: 40 + i, loud: i === 5, zip: i === 3, quiet: i === 2,
 });
 
 describe("snapshot codec", () => {

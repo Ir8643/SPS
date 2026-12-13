@@ -13,7 +13,7 @@ export const PERKS: Record<PerkId, Perk> = {
   secondwind: { id: "secondwind", tier: 1, name: "Second Wind", blurb: "Health starts coming back after 2.5 s instead of 4, and faster." },
   bandolier: { id: "bandolier", tier: 1, name: "Bandolier", blurb: "One extra lethal and tactical, and 50% more spare ammo." },
   flakweave: { id: "flakweave", tier: 1, name: "Flak Weave", blurb: "Half damage from explosions and hazards; stuns wear off faster." },
-  ghostline: { id: "ghostline", tier: 2, name: "Ghostline", blurb: "Never shows on enemy radar, and enemy traps ignore you." },
+  ghostline: { id: "ghostline", tier: 2, name: "Ghostline", blurb: "Never shows on enemy radar, enemy traps ignore you, and your footsteps are silent." },
   resupply: { id: "resupply", tier: 2, name: "Resupply", blurb: "Kills refill your magazine and give back a lethal." },
   anchor: { id: "anchor", tier: 2, name: "Anchor", blurb: "25% less recoil and 25% faster reloads." },
 };

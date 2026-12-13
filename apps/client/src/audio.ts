@@ -154,6 +154,12 @@ export class Sfx {
     else { this.tone(440, 0.25, 0.25, "sawtooth"); this.tone(330, 0.35, 0.25, "sawtooth", 0.25); }
   }
   slide() { this.burst(800, 0.4, 0.5, 0.25); }
+  /** A footstep: a soft low thud with a little grit, panned toward its source. */
+  step(vol: number, pan = 0) {
+    if (vol < 0.02) return;
+    this.burst(160 + Math.random() * 60, 1.2, 0.09, 0.55 * vol, pan);
+    this.burst(1800 + Math.random() * 600, 1.5, 0.04, 0.12 * vol, pan);
+  }
   click() { this.tone(700, 0.03, 0.15, "square"); }
   /** The Breach charge ticking; louder close up. */
   beep(vol: number) { this.tone(1500, 0.06, 0.25 * vol, "square"); }
