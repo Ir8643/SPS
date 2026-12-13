@@ -297,9 +297,17 @@ export class Game {
     }
     if (p.pressed(PAD.START)) { this.padActive = false; this.onPause(); return; }
     const zoom = 1 + (activeWeapon(this.weapon).zoom - 1) * this.weapon.ads;
-    const k = (3.4 * (this.settings.padSens ?? 1) / zoom) * (this.stun > 0 ? 0.45 : 1) * dt;
+    const assist = this.settings.aimAssist !== false ? this.aimTarget() : null;
+    // Aim assist: the stick slows down over an enemy, and aiming in pulls gently toward them.
+    const slow = assist ? 0.55 : 1;
+    const k = (3.4 * (this.settings.padSens ?? 1) / zoom) * (this.stun > 0 ? 0.45 : 1) * dt * slow;
     this.yaw -= lookCurve(p.lookX) * k;
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - lookCurve(p.lookY) * k * 0.8));
+    if (assist && this.weapon.ads > 0.5) {
+      const pull = Math.min(1, dt * 6);
+      this.yaw += assist.dyaw * pull;
+      this.pitch += assist.dpitch * pull;
+    }
     if (p.pressed(PAD.X)) this.reloadPressed = true;
     if (p.pressed(PAD.Y)) this.wantSlot = 1 - this.wantSlot;
     if (p.pressed(PAD.RB)) this.lethalPressed = true;
@@ -314,13 +322,39 @@ export class Game {
     if (this.killcam && (p.pressed(PAD.A) || p.pressed(PAD.R3))) this.stopKillcam();
   }
 
+  /** The visible enemy closest to the crosshair, if one is within a few degrees, and how far to turn to reach them. */
+  private aimTarget(): { dyaw: number; dpitch: number } | null {
+    const eye = this.camera.position;
+    const look = lookDir(this.yaw, this.pitch);
+    const teams = MODES[this.mode].teams;
+    const me = this.teamOf(this.myId);
+    let best: { dyaw: number; dpitch: number; ang: number } | null = null;
+    for (const p of this.latest) {
+      if (!p.alive || p.id === this.myId || (teams && p.team === me)) continue;
+      const c = new THREE.Vector3(p.pos.x, p.pos.y + 1.2, p.pos.z);
+      const d = c.distanceTo(eye);
+      if (d > 75 || d < 0.5) continue;
+      const to = c.clone().sub(eye).normalize();
+      const ang = Math.acos(Math.max(-1, Math.min(1, to.x * look.x + to.y * look.y + to.z * look.z)));
+      // About a body width either side, never less than 2 degrees.
+      if (ang > Math.max(0.045, 1.1 / d) || (best && ang > best.ang)) continue;
+      if (rayWorld({ x: eye.x, y: eye.y, z: eye.z }, { x: to.x, y: to.y, z: to.z }, this.map.boxes, d) < d - 0.6) continue;
+      let dyaw = Math.atan2(-to.x, -to.z) - this.yaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      best = { dyaw, dpitch: Math.asin(Math.max(-1, Math.min(1, to.y))) - this.pitch, ang };
+    }
+    return best;
+  }
+
   /** Apply touch look and one-shot buttons once per frame. */
   private pollTouch() {
     const t = this.touch;
     if (!t || !this.touchActive) return;
     const [dx, dy] = t.takeLook();
     const zoom = 1 + (activeWeapon(this.weapon).zoom - 1) * this.weapon.ads;
-    const k = (0.0042 * (this.settings.touchSens ?? 1) / zoom) * (this.stun > 0 ? 0.45 : 1);
+    const assist = this.settings.aimAssist !== false && (dx || dy) ? this.aimTarget() : null;
+    const k = (0.0042 * (this.settings.touchSens ?? 1) / zoom) * (this.stun > 0 ? 0.45 : 1) * (assist ? 0.6 : 1);
     this.yaw -= dx * k;
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * k));
     if (t.take("reload")) this.reloadPressed = true;

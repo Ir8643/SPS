@@ -27,6 +27,8 @@ export interface Settings {
   touchScale: number;
   /** Controller look speed. */
   padSens?: number;
+  /** Controller and touch: slow the aim over enemies. */
+  aimAssist?: boolean;
   /** Chosen attachment per weapon id. */
   attachments: Record<string, AttachmentId>;
   damageNumbers: boolean;
