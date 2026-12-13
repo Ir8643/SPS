@@ -15,3 +15,4 @@ export * from "./perks.ts";
 export * from "./streaks.ts";
 export * from "./hotzone.ts";
 export * from "./snapcodec.ts";
+export * from "./attachments.ts";

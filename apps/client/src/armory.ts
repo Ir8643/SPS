@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { withAttachment, type AttachmentId } from "@sps/shared";
 import { closeTtk, weapon, type WeaponId } from "@sps/shared";
 import { ViewModel } from "./viewmodel.ts";
 import { loadAssets } from "./assets.ts";
@@ -112,8 +113,8 @@ export class GunPreview {
 }
 
 /** Plain-number stat lines for the selected gun. */
-export function gunStats(id: WeaponId): string {
-  const w = weapon(id);
+export function gunStats(id: WeaponId, att?: AttachmentId | null): string {
+  const w = withAttachment(weapon(id), att);
   const row = (k: string, v: string) => `<div><span>${k}</span><b>${v}</b></div>`;
   return [
     `<h3 style="margin-top:0">${w.name}</h3><div class="muted">${w.type} &middot; ${w.role}</div>`,

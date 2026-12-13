@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
+  GUN_GAME_LADDER, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -207,6 +207,7 @@ export class Match extends DurableObject<Env> {
           p.loadout = [msg.primary, msg.secondary];
           if (msg.lethal && LETHAL_IDS.includes(msg.lethal)) p.lethal = msg.lethal;
           if (msg.tactical && TACTICAL_IDS.includes(msg.tactical)) p.tactical = msg.tactical;
+          if (Array.isArray(msg.att)) p.att = [isAttachment(msg.att[0]) ? msg.att[0] : null, isAttachment(msg.att[1]) ? msg.att[1] : null];
           if (Array.isArray(msg.perks)) { p.perks = validPerks(msg.perks.map(String)); p.mods = perkMods(p.perks); }
           if (this.phase === "lobby" || !p.alive) this.equip(p);
         }
@@ -311,7 +312,7 @@ export class Match extends DurableObject<Env> {
       const w = this.ladderWeapon(p);
       p.weapon = newWeaponState([w, "knife"]);
     } else {
-      p.weapon = newWeaponState(p.loadout);
+      p.weapon = newWeaponState(p.loadout, p.att);
     }
   }
 
@@ -343,7 +344,7 @@ export class Match extends DurableObject<Env> {
     p.protectedUntil = this.now + PLAYER.spawnProtection;
     const keepLevel = p.weapon;
     if (this.mode === "gungame" || this.mode === "teamgungame") this.equip(p);
-    else p.weapon = newWeaponState(p.loadout);
+    else p.weapon = newWeaponState(p.loadout, p.att);
     p.weapon.reserve = p.weapon.reserve.map((r) => Math.round(r * p.mods.reserveMult)) as [number, number];
     void keepLevel;
   }
@@ -574,7 +575,7 @@ export class Match extends DurableObject<Env> {
     if (by.streak === STREAKS.mortar.kills) this.callMortar(by);
     if (by.mods.resupply) {
       const s = by.weapon.slot;
-      by.weapon.ammo[s] = weapon(by.weapon.loadout[s] ?? by.weapon.loadout[0]).mag;
+      by.weapon.ammo[s] = withAttachment(weapon(by.weapon.loadout[s] ?? by.weapon.loadout[0]), by.weapon.att?.[s]).mag;
       by.lethalN = Math.max(by.lethalN, 1);
     }
     switch (this.mode) {
