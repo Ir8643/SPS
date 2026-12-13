@@ -19,6 +19,7 @@ import { announcer } from "./announcer.ts";
 import { emptyMatchStats, type MatchStats } from "./profile.ts";
 import { ViewModel } from "./viewmodel.ts";
 import { Keys } from "./keybinds.ts";
+import { Tips } from "./tips.ts";
 import { mergeStatic } from "./merge.ts";
 import { DynamicResolution, resolveQuality, type QualityPreset } from "./quality.ts";
 import { tickCamo } from "./camo.ts";
@@ -100,6 +101,7 @@ export class Game {
   private eyeSmooth: number = PLAYER.eyeHeight;
   private tilt = 0;
   private keymap = new Keys();
+  private tips = new Tips();
   private prevYaw = 0;
   private prevPitch = 0;
   private camLandY = 0;
@@ -767,6 +769,7 @@ export class Game {
     } else this.renderRemotes(dt);
     this.worldFx.update(this.world, dt);
     this.updateDamageNumbers(dt);
+    this.tips.update(dt, this.phase === "playing" && this.alive && !this.killcam);
 
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i]!;
@@ -915,6 +918,7 @@ export class Game {
 
   dispose() {
     this.running = false;
+    this.tips.dispose();
     for (const n of this.dmgNums) n.el.remove();
     this.dmgNums = [];
     cancelAnimationFrame(this.raf);
