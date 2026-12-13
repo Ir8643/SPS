@@ -29,9 +29,11 @@ const shade = (c: number, k: number) => {
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
 };
 
-export function buildMap(map: GameMap): THREE.Group {
+export function buildMap(map: GameMap, snow = false): THREE.Group {
   const group = new THREE.Group();
-  const groundTex = gridTexture(map.ground, shade(map.ground, 0.8), 128);
+  // Snow: the ground turns white-grey, keeping a hint of the map's own colour.
+  const base = snow ? new THREE.Color(map.ground).lerp(new THREE.Color(0xe6ecf2), 0.78).getHex() : map.ground;
+  const groundTex = gridTexture(base, shade(base, 0.9), 128);
   groundTex.repeat.set(map.half, map.half);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(map.half * 2 + 20, map.half * 2 + 20),

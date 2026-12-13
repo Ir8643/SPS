@@ -202,7 +202,7 @@ export class Game {
 
     this.camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 400);
     this.camera.rotation.order = "YXZ";
-    const mapMesh = buildMap(this.map);
+    const mapMesh = buildMap(this.map, this.tod === "snow");
     mergeStatic(mapMesh);
     this.scene.add(mapMesh);
     this.radar = new Radar(this.map);

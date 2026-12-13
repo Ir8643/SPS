@@ -13,7 +13,7 @@ export interface Atmo {
   hemi: number;
   fogNear: number;
   skyline: "city" | "hills" | "industrial";
-  particles: "dust" | "embers" | "motes" | null;
+  particles: "dust" | "embers" | "motes" | "snow" | null;
   ambience: "wind" | "city" | "hum" | "rain";
 }
 
@@ -161,7 +161,7 @@ export class Particles {
   private vel: Float32Array;
   private readonly n: number;
   constructor(private readonly kind: NonNullable<Atmo["particles"]>, private readonly half: number, detail = 1) {
-    this.n = Math.round((kind === "embers" ? 260 : 420) * detail);
+    this.n = Math.round((kind === "embers" ? 260 : kind === "snow" ? 1400 : 420) * detail);
     const pos = new Float32Array(this.n * 3);
     this.vel = new Float32Array(this.n * 3);
     for (let i = 0; i < this.n; i++) {
@@ -169,14 +169,15 @@ export class Particles {
       pos[i * 3 + 1] = Math.random() * 10;
       pos[i * 3 + 2] = (Math.random() * 2 - 1) * half;
       this.vel[i * 3] = (Math.random() - 0.3) * 0.6;
-      this.vel[i * 3 + 1] = kind === "embers" ? 0.4 + Math.random() * 0.8 : (Math.random() - 0.5) * 0.15;
+      this.vel[i * 3 + 1] = kind === "embers" ? 0.4 + Math.random() * 0.8 : kind === "snow" ? -(0.7 + Math.random() * 0.7) : (Math.random() - 0.5) * 0.15;
       this.vel[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const color = kind === "embers" ? 0xffa040 : kind === "dust" ? 0xd8c8a8 : 0xffffff;
+    const size = kind === "embers" ? 0.09 : kind === "snow" ? 0.07 : 0.05;
     this.points = new THREE.Points(geo, new THREE.PointsMaterial({
-      color, size: kind === "embers" ? 0.09 : 0.05, transparent: true, opacity: kind === "motes" ? 0.45 : 0.7,
+      color, size, transparent: true, opacity: kind === "motes" ? 0.45 : kind === "snow" ? 0.85 : 0.7,
       depthWrite: false, blending: kind === "embers" ? THREE.AdditiveBlending : THREE.NormalBlending,
     }));
     this.points.frustumCulled = false;
@@ -186,7 +187,7 @@ export class Particles {
     const p = a.array as Float32Array;
     for (let i = 0; i < this.n; i++) {
       for (let k = 0; k < 3; k++) p[i * 3 + k]! += this.vel[i * 3 + k]! * dt;
-      if (p[i * 3 + 1]! > 10 || p[i * 3 + 1]! < 0) { p[i * 3 + 1] = this.kind === "embers" ? 0 : 5; }
+      if (p[i * 3 + 1]! > 10 || p[i * 3 + 1]! < 0) { p[i * 3 + 1] = this.kind === "embers" ? 0 : this.kind === "snow" ? 10 : 5; }
       if (Math.abs(p[i * 3]!) > this.half) p[i * 3] = -Math.sign(p[i * 3]!) * this.half;
       if (Math.abs(p[i * 3 + 2]!) > this.half) p[i * 3 + 2] = -Math.sign(p[i * 3 + 2]!) * this.half;
     }
@@ -240,6 +241,7 @@ export class Rain {
 export function timeOfDay(base: Atmo, tod: TimeOfDay): Atmo {
   if (tod === "dusk") return { ...base, top: 0x2b2f5e, horizon: 0xf08a5a, sun: 0xffa36b, sunIntensity: base.sunIntensity * 0.8, sunDir: [base.sunDir[0] * 1.6, 12, base.sunDir[2] * 1.6], hemi: base.hemi * 0.95, fogNear: base.fogNear * 0.85 };
   if (tod === "storm") return { ...base, top: 0x343c4a, horizon: 0x6c7684, sun: 0xc8d2e0, sunIntensity: base.sunIntensity * 0.45, hemi: base.hemi * 1.05, fogNear: base.fogNear * 0.5, particles: null, ambience: "rain" };
+  if (tod === "snow") return { ...base, top: 0x8d9bab, horizon: 0xdde4ec, sun: 0xf2f6ff, sunIntensity: base.sunIntensity * 0.7, hemi: base.hemi * 1.15, fogNear: base.fogNear * 0.55, particles: "snow", ambience: "wind" };
   if (tod === "night") return { ...base, top: 0x050814, horizon: 0x1c2640, sun: 0x9db4ff, sunIntensity: 0.7, sunDir: [base.sunDir[0], 34, base.sunDir[2]], hemi: Math.max(1.05, base.hemi * 0.8), fogNear: base.fogNear * 0.7, particles: base.particles === "embers" ? "embers" : "motes" };
   return base;
 }
@@ -262,7 +264,7 @@ export function applyAtmosphere(scene: THREE.Scene, map: GameMap, q: { shadows: 
   Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 140 });
   sun.shadow.bias = -0.0005;
   scene.add(sun);
-  const particles = a.particles && q.detail > 0.2 ? new Particles(a.particles, map.half, q.detail) : null;
+  const particles = a.particles && (q.detail > 0.2 || a.particles === "snow") ? new Particles(a.particles, map.half, Math.max(q.detail, a.particles === "snow" ? 0.4 : 0)) : null;
   if (particles) scene.add(particles.points);
   const rain = tod === "storm" ? new Rain(q.detail) : null;
   if (rain) scene.add(rain.lines);

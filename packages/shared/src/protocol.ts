@@ -39,8 +39,8 @@ export interface LobbyPlayer {
   card?: string;
 }
 
-export type TimeOfDay = "default" | "dusk" | "night" | "storm";
-export const TIMES_OF_DAY: TimeOfDay[] = ["default", "dusk", "night", "storm"];
+export type TimeOfDay = "default" | "dusk" | "night" | "storm" | "snow";
+export const TIMES_OF_DAY: TimeOfDay[] = ["default", "dusk", "night", "storm", "snow"];
 /** Canned chat lines: quick to send mid-fight, and nothing to moderate. */
 export const QUICK_CHAT = ["Enemy spotted!", "Need backup!", "On my way.", "Push with me!", "Fall back!", "Nice shot!", "Thanks!", "Good game!"] as const;
 
