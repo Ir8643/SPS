@@ -192,7 +192,7 @@ async function joinMatch(code: string, quick: boolean) {
   conn.onClose((reason) => {
     if (!conn) return;
     leaveMatch();
-    $("menu-error").textContent = reason === "full" ? "That match is full." : "Disconnected from the match.";
+    $("menu-error").textContent = reason === "full" ? "That match is full." : reason === "idle" ? "You were removed from the public match for being idle." : "Disconnected from the match.";
   });
   conn.send({ t: "hello", name, token: await accessToken(), card: career.card });
   sendLoadout();

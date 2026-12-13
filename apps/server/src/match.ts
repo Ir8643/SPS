@@ -30,6 +30,8 @@ const END_SCREEN = 12;
 const INFECTED_HP = 100;
 /** Seconds a public lobby waits once two people are in it. */
 const AUTO_START = 30;
+/** Seconds without input before a public match removes someone. */
+const IDLE_KICK = 90;
 const HISTORY = Math.ceil(MAX_REWIND * TICK_RATE) + 4;
 /** Movement speed multiplier while stunned. */
 const STUN_SLOW = 0.55;
@@ -443,6 +445,7 @@ export class Match extends DurableObject<Env> {
       this.broadcastLobby();
     }
 
+    if (this.phase === "playing" && this.listed && this.tick % 60 === 0) this.kickIdle(now);
     if (this.phase === "lobby" && this.listed) this.stepAutoStart(now);
     else this.autoStartAt = 0;
 
@@ -490,6 +493,13 @@ export class Match extends DurableObject<Env> {
   }
 
   private simulate(p: Player, input: PlayerInput, frozen: boolean) {
+    // Anything a person does counts as activity, for the idle kick in public matches.
+    // Compare look against the last look the client sent: respawns reset lastInput's yaw on the server.
+    if (!p.bot) {
+      const look = input.yaw * 1000 + input.pitch;
+      if (input.forward || input.right || input.fire || input.jump || look !== p.lastLook) p.activeAt = this.now;
+      p.lastLook = look;
+    }
     p.lastInput = input;
     p.ack = input.seq;
     const w = activeWeapon(p.weapon);
@@ -692,6 +702,16 @@ export class Match extends DurableObject<Env> {
   }
 
   // ---------------------------------------------------------------- match browser
+
+  /** Public matches: anyone who hasn't touched the controls for IDLE_KICK seconds is sent back to the menu, making room for others. */
+  private kickIdle(now: number) {
+    for (const p of [...this.players.values()]) {
+      if (p.bot || !p.ws) continue;
+      if (now - Math.max(p.activeAt ?? 0, this.startedAt, p.joinedAt) < IDLE_KICK) continue;
+      try { p.ws.close(4000, "idle"); } catch { /* already closed */ }
+      this.leave(p.id);
+    }
+  }
 
   /** Listed lobby: start 30 s after a second person shows up (or sooner, when every guest is ready). The host can still start any time. */
   private stepAutoStart(now: number) {
