@@ -295,6 +295,7 @@ export class Match extends DurableObject<Env> {
     this.pulses = [];
     this.mortars = [];
     this.projectiles = [];
+    this.cores = [];
     this.smokes = [];
     this.barrels = mapBarrels(this.map);
     this.barrelHp = this.barrels.map(() => BARREL.hp);
@@ -399,7 +400,7 @@ export class Match extends DurableObject<Env> {
       if (!p.alive && now >= p.respawnAt && this.phase === "playing") this.spawn(p);
 
       let batch: PlayerInput[];
-      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.objective(), this.mode === "range")];
+      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.mode === "harvest" ? this.nearestCore(p) : this.objective(), this.mode === "range")];
       else {
         // Process queued inputs; catch up a little if the queue is long.
         const n = p.inputs.length > 6 ? 3 : 1;
@@ -586,6 +587,11 @@ export class Match extends DurableObject<Env> {
       case "hotzone":
         by.score += 100;
         break;
+      case "harvest":
+        // The kill itself scores nothing for the team: the core it drops does.
+        by.score += 50;
+        this.cores.push({ id: ++this.coreSeq, at: { x: victim.move.pos.x, y: victim.move.pos.y, z: victim.move.pos.z }, team: victim.team, until: this.now + 30 });
+        break;
       case "ffa":
       case "range":
         by.score++;
@@ -623,6 +629,34 @@ export class Match extends DurableObject<Env> {
   }
 
   /** The point bots head for when they have nothing to shoot. */
+  private cores: Array<{ id: number; at: Vec3; team: number; until: number }> = [];
+  private coreSeq = 0;
+
+  /** Pick-ups: an enemy core scores for your team, your own team's core is denied. */
+  private stepCores() {
+    const now = this.now;
+    this.cores = this.cores.filter((c) => c.until > now);
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      const i = this.cores.findIndex((c) => Math.hypot(c.at.x - p.move.pos.x, c.at.z - p.move.pos.z) < 1.4 && Math.abs(c.at.y - p.move.pos.y) < 2.2);
+      if (i < 0) continue;
+      const c = this.cores.splice(i, 1)[0]!;
+      const scored = c.team !== p.team;
+      if (scored) { this.teamScore[p.team as 0 | 1]++; p.score += 100; } else p.score += 50;
+      this.events.push({ e: "core", by: p.id, scored });
+    }
+  }
+
+  /** Bots in Harvest head for the nearest core they can see. */
+  private nearestCore(p: Player): Vec3 | null {
+    let best: Vec3 | null = null, bd = 25;
+    for (const c of this.cores) {
+      const d = Math.hypot(c.at.x - p.move.pos.x, c.at.z - p.move.pos.z);
+      if (d < bd) { bd = d; best = { x: c.at.x, y: 0, z: c.at.z }; }
+    }
+    return best;
+  }
+
   private objective(): Vec3 | null {
     const p = this.zonePoints[this.zoneIdx % Math.max(1, this.zonePoints.length)];
     return p ? { x: p.x, y: 0, z: p.z } : null;
@@ -687,6 +721,7 @@ export class Match extends DurableObject<Env> {
     this.smokes = this.smokes.filter((c) => c.until > now);
     this.pulses = this.pulses.filter((p) => p.until > now);
     if (this.zonePoints.length && !frozen) this.stepZone();
+    if (this.mode === "harvest" && !frozen) this.stepCores();
     if (this.mortars.length) {
       const due = this.mortars.filter((m) => m.time <= now);
       this.mortars = this.mortars.filter((m) => m.time > now);
@@ -767,6 +802,7 @@ export class Match extends DurableObject<Env> {
       smoke: this.smokes.map((c) => ({ p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], r: c.radius, left: r(c.until - this.now) })),
       down: this.barrels.flatMap((b, i) => (this.barrelDownUntil[i]! > 0 ? [b.prop] : [])),
       zone: this.zonePoints.length ? this.zone() : undefined,
+      cores: this.mode === "harvest" ? this.cores.map((c) => ({ id: c.id, p: [r(c.at.x), r(c.at.y), r(c.at.z)] as [number, number, number], team: c.team })) : undefined,
       pulses: this.pulses.map((p) => ({ team: p.team, owner: p.owner, left: r(p.until - this.now) })),
     };
   }

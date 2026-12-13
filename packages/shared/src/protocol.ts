@@ -80,6 +80,7 @@ export type GameEvent =
   | { e: "throw"; by: string; gear: GearId }
   | { e: "stun"; at: Vec3 }
   | { e: "melee"; by: string }
+  | { e: "core"; by: string; scored: boolean }
   | { e: "msg"; text: string };
 
 export interface SelfState {
@@ -103,6 +104,8 @@ export interface WorldState {
   down: number[];
   /** Active Pulse Scans: whose radar shows every enemy, and for how long. */
   pulses: Array<{ team: number; owner: string; left: number }>;
+  /** Harvest cores on the ground: team is the team of the player who dropped it. */
+  cores?: Array<{ id: number; p: [number, number, number]; team: number }>;
   /** The Hotzone capture circle, in that mode only. */
   zone?: ZoneState;
 }

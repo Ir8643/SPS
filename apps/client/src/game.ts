@@ -447,7 +447,7 @@ export class Game {
         if (e.killer === this.myId && e.victim !== this.myId) this.onMyKill(e.victim, e.headshot);
         if (e.killer === this.myId && e.victim !== this.myId) {
           this.sfx.kill();
-          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : this.mode === "ffa" ? "+1" : "+100";
+          const pts = this.mode === "slipstream" && e.trick ? "+200 STYLE KILL" : this.mode.includes("gungame") ? "NEXT GUN" : this.mode === "ffa" ? "+1" : this.mode === "harvest" ? "+50" : "+100";
           this.hud.popup(e.headshot ? `${pts} HEADSHOT` : pts);
         }
         if (e.victim === this.myId && e.killer !== this.myId && this.settings.killcam !== false) this.startKillcam(e.killer);
@@ -470,6 +470,9 @@ export class Game {
       case "boom":
         this.explosion(e.at, 0xff8a3d, e.size ?? 1);
         this.sfx.boom(Math.hypot(e.at.x - eye.x, e.at.z - eye.z));
+        break;
+      case "core":
+        if (e.by === this.myId) { this.hud.popup(e.scored ? "CORE SECURED +100" : "CORE DENIED +50"); this.sfx.countdown(e.scored); }
         break;
       case "melee":
         if (e.by !== this.myId) { this.sfx.swing(); this.avatars.get(e.by)?.swing(); }
