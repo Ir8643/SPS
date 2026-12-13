@@ -2,7 +2,7 @@ import "./style.css";
 import {
   PERKS, PERK_TIERS, validPerks, type PerkId,
   GEAR, LETHAL_IDS, TACTICAL_IDS, type GearId, type LethalId, type TacticalId,
-  MAPS, MAP_IDS, MODES, MODE_IDS, MODE_GROUPS, modeLimits, MATCH_LENGTHS, type MatchLength, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
+  MAPS, MAP_IDS, MODES, MODE_IDS, MODE_GROUPS, MUTATORS, MUTATOR_IDS, type Mutator, modeLimits, MATCH_LENGTHS, type MatchLength, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, closeTtk, weapon,
   sourceName, type KillSource, type LobbyState, type TimeOfDay, type BotSkill, type ModeId, type MapId, type MatchResult, type ServerMessage, type WeaponId,
 } from "@sps/shared";
 import { Sfx } from "./audio.ts";
@@ -257,6 +257,7 @@ function startGame(mode: LobbyState["mode"], map: LobbyState["map"]) {
   game = new Game(conn, myId, mode, map, lobby?.tod ?? "default", settings, sfx, hud, () => { if (game && lobby?.phase !== "ended") show("pause"); });
   game.setHardcore(!!lobby?.hardcore);
   game.setLength(lobby?.length);
+  game.setMutator(lobby?.mutator);
   game.setFakeLag(Number($<HTMLInputElement>("lag").value));
   if (lobby) for (const p of lobby.players) { game.names.set(p.id, p.name); game.cards.set(p.id, p.card ?? "dawn"); }
   game.phase = "countdown";
@@ -330,6 +331,8 @@ function updateLobby(l: LobbyState) {
   $<HTMLInputElement>("hardcore").checked = !!l.hardcore;
   $<HTMLInputElement>("hardcore").disabled = !host || l.phase !== "lobby";
   $<HTMLSelectElement>("length").value = l.length ?? "normal";
+  $<HTMLSelectElement>("mutator").value = l.mutator ?? "none";
+  $<HTMLSelectElement>("mutator").disabled = !host || l.phase !== "lobby";
   $<HTMLSelectElement>("length").disabled = !host || l.phase !== "lobby";
   if (l.phase === "lobby" && l.autoStart !== undefined) startAutoCountdown(l.autoStart); else startAutoCountdown(null);
   $<HTMLInputElement>("listed").disabled = l.phase !== "lobby";
@@ -340,7 +343,7 @@ function updateLobby(l: LobbyState) {
   todSel.value = l.tod ?? "default";
   $("map-credit").textContent = MAPS[l.map].credit ? `Map built from ${MAPS[l.map].credit}` : "";
   const lim = modeLimits(l.mode, l.length);
-  $("mode-blurb").textContent = MODES[l.mode].blurb + (l.length && l.length !== "normal" ? ` ${MATCH_LENGTHS[l.length].name} match: ${lim.timeLimit / 60} min${lim.scoreLimit !== MODES[l.mode].scoreLimit ? `, score limit ${lim.scoreLimit}` : ""}.` : "");
+  $("mode-blurb").textContent = (l.mutator && l.mutator !== "none" ? `${MUTATORS[l.mutator].name}: ${MUTATORS[l.mutator].blurb} ` : "") + MODES[l.mode].blurb + (l.length && l.length !== "normal" ? ` ${MATCH_LENGTHS[l.length].name} match: ${lim.timeLimit / 60} min${lim.scoreLimit !== MODES[l.mode].scoreLimit ? `, score limit ${lim.scoreLimit}` : ""}.` : "");
   const teams = MODES[l.mode].teams;
   (document.querySelector(".team.ffa") as HTMLElement).hidden = teams;
   (document.querySelector(".team.team0") as HTMLElement).hidden = !teams;
@@ -367,6 +370,8 @@ $<HTMLSelectElement>("map").innerHTML = MAP_IDS.map((id) => `<option value="${id
 $<HTMLSelectElement>("mode").onchange = (e) => conn?.send({ t: "config", mode: (e.target as HTMLSelectElement).value as LobbyState["mode"] });
 $<HTMLInputElement>("listed").onchange = (e) => conn?.send({ t: "config", listed: (e.target as HTMLInputElement).checked });
 $<HTMLSelectElement>("bot-skill").onchange = (e) => conn?.send({ t: "config", bots: (e.target as HTMLSelectElement).value as BotSkill });
+$<HTMLSelectElement>("mutator").innerHTML = MUTATOR_IDS.map((id) => `<option value="${id}">${MUTATORS[id].name}</option>`).join("");
+$<HTMLSelectElement>("mutator").onchange = (e) => conn?.send({ t: "config", mutator: (e.target as HTMLSelectElement).value as Mutator });
 $<HTMLSelectElement>("length").onchange = (e) => conn?.send({ t: "config", length: (e.target as HTMLSelectElement).value as MatchLength });
 $<HTMLInputElement>("hardcore").onchange = (e) => conn?.send({ t: "config", hardcore: (e.target as HTMLInputElement).checked });
 $<HTMLSelectElement>("tod").onchange = (e) => conn?.send({ t: "config", tod: (e.target as HTMLSelectElement).value as TimeOfDay });

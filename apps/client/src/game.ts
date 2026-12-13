@@ -6,7 +6,7 @@ import {
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
   jumpVelocity,
-  maxHealthFor, SPRAY, sprayHit, JUGG, modeLimits, MATCH_LENGTHS, type MatchLength,
+  maxHealthFor, SPRAY, sprayHit, JUGG, gravityFor, MUTATORS, type Mutator, modeLimits, MATCH_LENGTHS, type MatchLength,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
@@ -155,6 +155,12 @@ export class Game {
   }
 
   private amJugg = false;
+  private mutator: Mutator = "none";
+  /** Lobby mutator: gravity for prediction, and a tag on the HUD. */
+  setMutator(m: Mutator = "none") {
+    this.mutator = m;
+    if (m !== "none") this.hud.tag += ` &middot; ${MUTATORS[m].name}`;
+  }
   private hardcore = false;
   /** Hardcore: low health and a stripped HUD. */
   setHardcore(on: boolean) {
@@ -591,6 +597,7 @@ export class Game {
       ads: ws.ads > 0.5,
       canMove: this.alive && this.phase === "playing",
       grapple: this.gearSelf?.tactical.id === "grapple" && this.gearSelf.tactical.n > 0,
+      gravityMult: gravityFor(this.mutator),
     };
   }
 

@@ -47,7 +47,7 @@ const angleDiff = (a: number, b: number) => {
 };
 
 /** Simple bot: roam toward enemies, aim with human-ish error, shoot when on target. */
-export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = [], objective: Vec3 | null = null, passive = false, skill: BotSkill = "normal"): PlayerInput {
+export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = [], objective: Vec3 | null = null, passive = false, skill: BotSkill = "normal", aimHead = false): PlayerInput {
   const k = SKILL[skill];
   const input = emptyInput(bot.lastInput.seq + 1);
   // Out of rounds with a knife in the other hand: go for the knife.
@@ -85,7 +85,7 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
     brain.aimErrYaw *= k.settle;
     brain.aimErrPitch *= k.settle;
     const tp = target.move.pos;
-    const aimY = tp.y + (target.move.crouched ? 0.8 : 1.25);
+    const aimY = tp.y + (aimHead ? (target.move.crouched ? 1.05 : 1.6) : target.move.crouched ? 0.8 : 1.25);
     const dx = tp.x - eye.x, dz = tp.z - eye.z, dy = aimY - eye.y;
     // Wobble so sustained fire does not laser the target.
     const wobble = Math.sin(tick * 0.21 + brain.seed) * 0.035 * k.err;
