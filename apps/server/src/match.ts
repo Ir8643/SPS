@@ -63,6 +63,7 @@ export class Match extends DurableObject<Env> {
   /** Elimination: when the current round started, and when the break after a round ends (0 = in a round). */
   private roundStart = 0;
   private roundBreakUntil = 0;
+  private roundsPlayed = 1;
   private events: GameEvent[] = [];
   private history: HistoryFrame[] = [];
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -317,6 +318,7 @@ export class Match extends DurableObject<Env> {
     this.teamScore = [0, 0];
     this.roundStart = this.now + COUNTDOWN;
     this.roundBreakUntil = 0;
+    this.roundsPlayed = 1;
     this.events = [];
     this.history = [];
     this.resetWorld();
@@ -763,7 +765,7 @@ export class Match extends DurableObject<Env> {
       this.roundStart = now;
       this.resetWorld();
       for (const p of list) { this.equip(p); this.spawn(p); }
-      this.events.push({ e: "msg", text: `Round ${this.teamScore[0] + this.teamScore[1] + 1}` });
+      this.events.push({ e: "round", start: this.roundNo() });
       return;
     }
     const alive: [number, number] = [0, 0];
@@ -784,11 +786,14 @@ export class Match extends DurableObject<Env> {
       this.teamScore[winner as 0 | 1]++;
       for (const p of list) if (p.team === winner) p.score += 50;
     }
-    this.events.push({ e: "msg", text: winner === null ? "Round drawn" : `${winner === 0 ? "Blue" : "Red"} wins the round` });
+    this.events.push({ e: "round", winner });
     // A dead player waits out the break with everyone else.
     for (const p of list) if (!p.alive) p.respawnAt = now + ELIM_OUT;
     this.roundBreakUntil = now + ELIM_BREAK;
   }
+
+  /** Rounds played so far plus the one in progress (draws count). */
+  private roundNo() { return ++this.roundsPlayed; }
 
   /** Keep the head count in teamScore (survivors, infected), refill the infected if they all left, and pay survivors for staying alive. */
   private stepInfected(frozen: boolean) {
@@ -1029,7 +1034,9 @@ export class Match extends DurableObject<Env> {
     }));
     const events = this.events;
     this.events = [];
-    const timeLeft = this.phase === "playing" ? Math.max(0, MODES[this.mode].timeLimit - (this.now - this.startedAt)) : MODES[this.mode].timeLimit;
+    let timeLeft = this.phase === "playing" ? Math.max(0, MODES[this.mode].timeLimit - (this.now - this.startedAt)) : MODES[this.mode].timeLimit;
+    // Elimination shows the round clock (frozen during the break), never past the match clock.
+    if (this.mode === "elimination") timeLeft = Math.min(timeLeft, this.roundBreakUntil ? 0 : Math.max(0, ELIM_ROUND - Math.max(0, this.now - this.roundStart)));
     const world = this.worldState();
     const slots = new Map([...this.players.values()].map((p) => [p.id, p.slot]));
     const packed = encodePlayers(players, (id) => slots.get(id) ?? 255);

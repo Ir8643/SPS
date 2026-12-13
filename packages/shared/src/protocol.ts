@@ -98,6 +98,8 @@ export type GameEvent =
   | { e: "throw"; by: string; gear: GearId }
   | { e: "stun"; at: Vec3 }
   | { e: "melee"; by: string }
+  /** Elimination: a round ended (winner null = draw), or round n began. */
+  | { e: "round"; winner?: number | null; start?: number }
   | { e: "core"; by: string; scored: boolean }
   | { e: "msg"; text: string }
   /** A teammate's ping: a spot, or an enemy they spotted. Only sent to that team. */
