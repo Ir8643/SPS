@@ -153,6 +153,8 @@ export interface MoveContext {
   zips?: readonly Zip[];
   /** A grapple hook may fire this step if input.tactical is pressed. */
   grapple?: boolean;
+  /** Gravity multiplier from a lobby mutator (pad arcs ignore it). */
+  gravityMult?: number;
 }
 
 /** Where a grapple fired now would bite: a surface within range, above our feet. */
@@ -323,7 +325,7 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
       if (jumpPressed) { s.vel.y = Math.max(s.vel.y, jumpVelocity() * 0.8); hookJumped = true; }
     } else {
       s.vel.x += (dx / dist) * GRAPPLE.pull * dt;
-      s.vel.y += (dy / dist) * GRAPPLE.pull * dt + MOVE.gravity * dt * 0.5;
+      s.vel.y += (dy / dist) * GRAPPLE.pull * dt + MOVE.gravity * (ctx.gravityMult ?? 1) * dt * 0.5;
       s.vel.z += (dz / dist) * GRAPPLE.pull * dt;
       const sp = Math.hypot(s.vel.x, s.vel.y, s.vel.z);
       if (sp > GRAPPLE.maxSpeed) { const k = GRAPPLE.maxSpeed / sp; s.vel.x *= k; s.vel.y *= k; s.vel.z *= k; }
@@ -460,7 +462,7 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
     }
   }
 
-  if (!s.grounded) s.vel.y -= MOVE.gravity * dt;
+  if (!s.grounded) s.vel.y -= MOVE.gravity * (s.padFlight ? 1 : ctx.gravityMult ?? 1) * dt;
 
   const h = playerHeight(s);
   const res = moveAndCollide(s.pos, s.vel.x * dt, s.vel.y * dt, s.vel.z * dt, PLAYER.radius, h, ctx.boxes);

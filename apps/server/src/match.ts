@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, JUGG, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
+  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, MUTATOR_IDS, gravityFor, type Mutator, JUGG, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -50,6 +50,7 @@ export class Match extends DurableObject<Env> {
   private tod: TimeOfDay = "default";
   private hardcore = false;
   private length: MatchLength = "normal";
+  private mutator: Mutator = "none";
   /** Juggernaut mode: who carries it (null until the next kill decides). */
   private jugg: string | null = null;
   private isJugg(p: Player) { return this.mode === "juggernaut" && this.jugg === p.id; }
@@ -229,7 +230,7 @@ export class Match extends DurableObject<Env> {
     const vote = this.phase === "ended" && this.voteOptions.length
       ? { options: this.voteOptions, counts: this.voteOptions.map((m) => [...this.votes.values()].filter((v) => v === m).length) }
       : undefined;
-    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod, bots: this.botSkill, listed: this.listed, hardcore: this.hardcore || undefined, length: this.length === "normal" ? undefined : this.length, autoStart: this.autoStartAt ? Math.max(0, this.autoStartAt - this.now) : undefined };
+    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod, bots: this.botSkill, listed: this.listed, hardcore: this.hardcore || undefined, length: this.length === "normal" ? undefined : this.length, mutator: this.mutator === "none" ? undefined : this.mutator, autoStart: this.autoStartAt ? Math.max(0, this.autoStartAt - this.now) : undefined };
   }
 
   private broadcastLobby() {
@@ -270,6 +271,7 @@ export class Match extends DurableObject<Env> {
         if (msg.bots && BOT_SKILLS.includes(msg.bots)) this.botSkill = msg.bots;
         if (typeof msg.hardcore === "boolean") this.hardcore = msg.hardcore;
         if (msg.length && MATCH_LENGTH_IDS.includes(msg.length)) this.length = msg.length;
+        if (msg.mutator && MUTATOR_IDS.includes(msg.mutator)) this.mutator = msg.mutator;
         // Parkour needs a map with a course.
         if (this.mode === "parkour" && !this.map.course) this.mapId = MAP_IDS.find((id) => MAPS[id].course) ?? this.mapId;
         if (typeof msg.listed === "boolean" && msg.listed !== this.listed) {
@@ -441,6 +443,10 @@ export class Match extends DurableObject<Env> {
       p.weapon = newWeaponState([ONESHOT.weapon, ONESHOT.knife]);
       p.weapon.ammo = [1, 0];
       p.weapon.reserve = [0, 0];
+    } else if (this.mutator === "snipers") {
+      p.weapon = newWeaponState([weapon(p.loadout[0]).cls === "sniper" ? p.loadout[0] : "longbow", "knife"]);
+    } else if (this.mutator === "pistols") {
+      p.weapon = newWeaponState([weapon(p.loadout[1]).cls === "pistol" ? p.loadout[1] : "hammer", "knife"]);
     } else {
       p.weapon = newWeaponState(p.loadout, p.att);
     }
@@ -542,7 +548,7 @@ export class Match extends DurableObject<Env> {
       if (!p.alive && now >= p.respawnAt && this.phase === "playing" && this.mode !== "elimination") this.spawn(p);
 
       let batch: PlayerInput[];
-      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.mode === "harvest" ? this.nearestCore(p) : this.objective(), this.mode === "range", this.botSkill)];
+      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.mode === "harvest" ? this.nearestCore(p) : this.objective(), this.mode === "range", this.botSkill, this.mutator === "headshots")];
       else {
         // Process queued inputs; catch up a little if the queue is long.
         const n = p.inputs.length > 6 ? 3 : 1;
@@ -598,6 +604,7 @@ export class Match extends DurableObject<Env> {
     const hadHook = !!p.move.hook;
     p.move = stepMovement(p.move, input, TICK_SECONDS, {
       grapple,
+      gravityMult: gravityFor(this.mutator),
       boxes: this.map.boxes, pads: this.map.pads, zips: this.map.zips, speedMult: w.moveMult * mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1) * (this.isJugg(p) ? JUGG.speed : 1), ads: p.weapon.ads > 0.5, canMove,
     });
     if (canMove) {
@@ -716,6 +723,8 @@ export class Match extends DurableObject<Env> {
     if (!victim.alive || this.phase !== "playing") return;
     if (victim.protectedUntil > this.now && victim !== by) return;
     if (this.mode === "parkour") return;
+    // Headshots only: guns do nothing below the neck.
+    if (this.mutator === "headshots" && wid in WEAPONS && zone !== "head" && wid !== "knife" && wid !== "burnout") return;
     // One Shot: the revolver and the knife always kill.
     if (this.mode === "oneshot" && (wid === ONESHOT.weapon || wid === ONESHOT.knife)) amount = Math.max(amount, 9999);
     const environmental = !(wid in WEAPONS) || wid === "burnout";

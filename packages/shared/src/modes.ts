@@ -32,6 +32,19 @@ export const MODE_GROUPS: Array<{ name: string; modes: ModeId[] }> = [
   { name: "Practice", modes: ["parkour", "range"] },
 ];
 
+/** Lobby mutators: a twist on top of any mode. */
+export type Mutator = "none" | "lowgrav" | "headshots" | "snipers" | "pistols";
+export const MUTATORS: Record<Mutator, { name: string; blurb: string }> = {
+  none: { name: "None", blurb: "" },
+  lowgrav: { name: "Low gravity", blurb: "Gravity at 45%: huge jumps and long slides off ledges." },
+  headshots: { name: "Headshots only", blurb: "Guns only hurt on headshots. Knives and explosives still work." },
+  snipers: { name: "Snipers only", blurb: "Everyone carries a sniper rifle and a knife." },
+  pistols: { name: "Pistols only", blurb: "Everyone carries a pistol and a knife." },
+};
+export const MUTATOR_IDS = Object.keys(MUTATORS) as Mutator[];
+/** Gravity multiplier under a mutator (pad arcs always use normal gravity). */
+export const gravityFor = (m: Mutator | undefined) => (m === "lowgrav" ? 0.45 : 1);
+
 /** Lobby option: shorter or longer matches. Scales the time limit and, where it makes sense, the score limit. */
 export type MatchLength = "short" | "normal" | "long";
 export const MATCH_LENGTHS: Record<MatchLength, { name: string; mult: number }> = {
