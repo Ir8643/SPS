@@ -8,6 +8,7 @@ const KEYS = [
   "Right mouse to aim. G throws your lethal, Q your tactical.",
   "Chain kills for scorestreaks: Pulse Scan at 4, Mortar Barrage at 7, Overdrive at 10.",
   "Press Z or middle mouse to ping a spot or an enemy for your team. T opens quick chat.",
+  "Green pads launch you up onto roofs. Jump into a zipline cable to ride it; jump or crouch to let go.",
   "Press I to inspect your gun. Change keys any time in Controls.",
 ];
 const TOUCHES = [

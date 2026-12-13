@@ -520,7 +520,7 @@ export class Match extends DurableObject<Env> {
     const mods = this.modsOf(p);
     const stunned = p.stunUntil > this.now;
     p.move = stepMovement(p.move, input, TICK_SECONDS, {
-      boxes: this.map.boxes, pads: this.map.pads, speedMult: w.moveMult * mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1), ads: p.weapon.ads > 0.5, canMove,
+      boxes: this.map.boxes, pads: this.map.pads, zips: this.map.zips, speedMult: w.moveMult * mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1), ads: p.weapon.ads > 0.5, canMove,
     });
     if (canMove) {
       if (input.lethal && !p.prevLethal && p.lethalN > 0) { p.lethalN--; this.throwGear(p, input, p.lethal); }

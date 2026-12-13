@@ -92,6 +92,8 @@ export class Sfx {
   reload() { this.tone(500, 0.04, 0.15, "square"); this.tone(350, 0.05, 0.15, "square", 0.25); }
   swing() { this.burst(2500, 0.7, 0.12, 0.3); }
   jump() { this.burst(400, 1, 0.06, 0.15); }
+  /** Grabbing a zipline: a metal zing. */
+  zip() { this.tone(1400, 0.5, 0.12, "sawtooth", 0, 900); this.burst(3000, 0.5, 0.45, 0.12); }
   /** Launch pad: a rising whoosh. */
   launch() { this.tone(180, 0.4, 0.28, "sine", 0, 760); this.burst(900, 0.6, 0.35, 0.22); }
   mantle() { this.burst(600, 0.8, 0.12, 0.2); this.burst(250, 1, 0.08, 0.18); }

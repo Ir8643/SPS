@@ -1,6 +1,6 @@
-import { MOVE, PLAYER } from "./tuning.ts";
+import { MOVE, PLAYER, ZIP } from "./tuning.ts";
 import { clamp, forwardXZ, lerp, type Vec3 } from "./math.ts";
-import type { Box, Pad } from "./map.ts";
+import type { Box, Pad, Zip } from "./map.ts";
 import { collidesAny, moveAndCollide, onGround, playerAabb } from "./physics.ts";
 
 export type { Vec3 } from "./math.ts";
@@ -63,6 +63,13 @@ export interface MoveState {
   jumpHeld: boolean;
   sprintHeld: boolean;
   crouchHeld: boolean;
+  /** Zipline being ridden (index into the map's zips), or -1. */
+  zip: number;
+  /** Position along the cable 0..1, and which way we ride (+1 toward b). */
+  zipT: number;
+  zipDir: number;
+  /** Seconds before another zipline can be grabbed. */
+  zipCd: number;
 }
 
 const NO_VAULT = -1e6;
@@ -73,11 +80,52 @@ export function newMoveState(pos: Vec3): MoveState {
     slide: 0, slideCd: 0, tac: 0, tacCd: 0, sprintTap: 99, sprinting: false,
     mantle: -1, mantleFrom: { ...pos }, mantleTo: { ...pos }, mantleDur: MOVE.mantleTime, vaultPeak: NO_VAULT, wallBounced: false, trick: 99,
     jumpHeld: false, sprintHeld: false, crouchHeld: false,
+    zip: -1, zipT: 0, zipDir: 1, zipCd: 0,
   };
 }
 
 export function cloneMove(s: MoveState): MoveState {
   return { ...s, pos: { ...s.pos }, vel: { ...s.vel }, mantleFrom: { ...s.mantleFrom }, mantleTo: { ...s.mantleTo } };
+}
+
+/** Grab the nearest cable within reach of our hands; ride the way we are looking. */
+function grabZip(s: MoveState, f: { x: number; z: number }, zips: readonly Zip[]): boolean {
+  const hx = s.pos.x, hy = s.pos.y + ZIP.hang, hz = s.pos.z;
+  for (let i = 0; i < zips.length; i++) {
+    const { a, b } = zips[i]!;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const len2 = dx * dx + dy * dy + dz * dz;
+    const t = clamp(((hx - a.x) * dx + (hy - a.y) * dy + (hz - a.z) * dz) / len2, 0, 1);
+    const px = a.x + dx * t, py = a.y + dy * t, pz = a.z + dz * t;
+    if ((hx - px) ** 2 + (hy - py) ** 2 + (hz - pz) ** 2 > ZIP.reach * ZIP.reach) continue;
+    // Look decides the direction; at an end there is only one way to go.
+    let dir = f.x * dx + f.z * dz >= 0 ? 1 : -1;
+    if (t > 0.97) dir = -1;
+    if (t < 0.03) dir = 1;
+    s.zip = i; s.zipT = t; s.zipDir = dir;
+    s.slide = 0; s.mantle = -1; s.trick = 0; s.wallBounced = false;
+    return true;
+  }
+  return false;
+}
+
+/** Slide along the cable; jump or crouch lets go, the end of the line throws you off with your speed. */
+function rideZip(s: MoveState, z: Zip, dt: number, jump: boolean, crouch: boolean) {
+  const dx = z.b.x - z.a.x, dy = z.b.y - z.a.y, dz = z.b.z - z.a.z;
+  const len = Math.hypot(dx, dy, dz);
+  s.zipT += (s.zipDir * ZIP.speed * dt) / len;
+  const end = s.zipT <= 0 || s.zipT >= 1;
+  const t = clamp(s.zipT, 0, 1);
+  s.pos = { x: z.a.x + dx * t, y: z.a.y + dy * t - ZIP.hang, z: z.a.z + dz * t };
+  const k = (s.zipDir * ZIP.speed) / len;
+  s.vel = { x: dx * k, y: dy * k, z: dz * k };
+  s.grounded = false; s.sprinting = false; s.slide = 0; s.trick = 0;
+  if (end || jump || crouch) {
+    s.zip = -1;
+    s.zipCd = ZIP.cooldown;
+    s.vel.x *= 0.75; s.vel.z *= 0.75;
+    s.vel.y = jump ? jumpVelocity() * 0.8 : Math.max(0, s.vel.y);
+  }
 }
 
 export const jumpVelocity = () => Math.sqrt(2 * MOVE.gravity * MOVE.jumpHeight);
@@ -96,6 +144,8 @@ export interface MoveContext {
   canMove: boolean;
   /** Launch pads on the map. */
   pads?: readonly Pad[];
+  /** Ziplines on the map. */
+  zips?: readonly Zip[];
 }
 
 function tryMantle(s: MoveState, fx: number, fz: number, boxes: readonly Box[]): boolean {
@@ -191,10 +241,12 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
   s.tacCd = Math.max(0, s.tacCd - dt);
   s.sprintTap += dt;
   s.trick += dt;
+  s.zipCd = Math.max(0, (s.zipCd ?? 0) - dt);
+  if (s.zip === undefined) s.zip = -1;
 
   if (!ctx.canMove) {
     s.vel = { x: 0, y: 0, z: 0 };
-    s.slide = 0; s.tac = 0; s.mantle = -1; s.sprinting = false;
+    s.slide = 0; s.tac = 0; s.mantle = -1; s.sprinting = false; s.zip = -1;
     return s;
   }
 
@@ -230,6 +282,15 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
   }
 
   const f = forwardXZ(input.yaw);
+
+  // --- Zipline: ride it, or grab one we jumped into.
+  if (s.zip >= 0 && ctx.zips?.[s.zip]) {
+    rideZip(s, ctx.zips[s.zip]!, dt, jumpPressed, crouchPressed);
+    return s;
+  }
+  s.zip = -1;
+  if (!s.grounded && s.zipCd <= 0 && ctx.zips?.length && grabZip(s, f, ctx.zips)) return s;
+
   const rx = -f.z, rz = f.x; // right vector
   let wishX = f.x * input.forward + rx * input.right;
   let wishZ = f.z * input.forward + rz * input.right;
