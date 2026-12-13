@@ -9,6 +9,7 @@ import { ZONE_NAMES } from "./hazards.ts";
 import { STREAKS, type StreakId } from "./streaks.ts";
 import type { ZoneState } from "./hotzone.ts";
 import type { FlagState } from "./strongholds.ts";
+import type { BeaconState } from "./relay.ts";
 import type { DropState } from "./drops.ts";
 import type { BreachState } from "./breach.ts";
 
@@ -108,6 +109,7 @@ export type GameEvent =
   | { e: "zone"; moved: boolean; team?: number }
   /** Strongholds: a point was captured by team, or knocked back to neutral (team -1). */
   | { e: "flag"; label: string; team: number }
+  | { e: "beacon"; kind: "grab" | "drop" | "return" | "capture" | "reset"; team: number; by?: string }
   | { e: "pickup"; by: string; w: WeaponId }
   /** Breach: the charge was planted, defused or went off. */
   | { e: "charge"; kind: "planted" | "defused" | "blown"; by?: string; site: string; team: number }
@@ -158,6 +160,8 @@ export interface WorldState {
   zone?: ZoneState;
   /** Strongholds points, in that mode only. */
   flags?: FlagState[];
+  /** Relay beacons, in that mode only. */
+  beacons?: BeaconState[];
   /** Guns lying on the floor, in loadout modes. */
   drops?: DropState[];
   /** Breach sites, the attacking team and the charge, in that mode only. */

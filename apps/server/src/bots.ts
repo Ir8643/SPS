@@ -2,6 +2,7 @@ import {
   grappleTarget,
   MAPS, PLAYER, TICK_SECONDS, ZIP, jumpVelocity, emptyInput, eyeHeight, forwardXZ, hash01, lineOfSight, smokeBlocks, type SmokeCloud,
   type BotSkill, type GameMap, type PlayerInput, type Vec3,
+  navPath,
 } from "@sps/shared";
 import type { Player } from "./player.ts";
 
@@ -11,6 +12,12 @@ export const botName = (i: number) => `${BOT_NAMES[i % BOT_NAMES.length]} (bot)`
 export interface BotBrain {
   goal: Vec3 | null;
   stuckTicks: number;
+  /** While tick is below this, a precise objective lets the bot walk around whatever blocked it. */
+  detour?: number;
+  /** Waypoints toward a precise objective, recomputed when it moves or every couple of seconds. */
+  path?: Array<{ x: number; z: number }>;
+  pathTo?: { x: number; z: number };
+  pathAt?: number;
   lastPos: Vec3;
   targetId: string | null;
   seenFor: number;
@@ -47,6 +54,23 @@ const angleDiff = (a: number, b: number) => {
 };
 
 /** Simple bot: roam toward enemies, aim with human-ish error, shoot when on target. */
+/** Next spot on the walk-grid route to a precise objective. */
+function waypoint(bot: Player, brain: BotBrain, map: GameMap, to: Vec3, tick: number): Vec3 {
+  const pos = bot.move.pos;
+  const moved = !brain.pathTo || Math.hypot(brain.pathTo.x - to.x, brain.pathTo.z - to.z) > 2.5;
+  if (!brain.path || moved || tick - (brain.pathAt ?? 0) > 120) {
+    brain.path = navPath(map, pos, to);
+    brain.pathTo = { x: to.x, z: to.z };
+    brain.pathAt = tick;
+  }
+  while (brain.path.length > 1 && Math.hypot(brain.path[0]!.x - pos.x, brain.path[0]!.z - pos.z) < 1.2) brain.path.shift();
+  const w = brain.path[0] ?? to;
+  return { x: w.x, y: 0, z: w.z };
+}
+
+/** An objective the bot must walk onto exactly. */
+export type PreciseGoal = Vec3 & { precise?: boolean };
+
 export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = [], objective: Vec3 | null = null, passive = false, skill: BotSkill = "normal", aimHead = false): PlayerInput {
   const k = SKILL[skill];
   const input = emptyInput(bot.lastInput.seq + 1);
@@ -120,7 +144,10 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
     // On an objective, hold it while fighting; near one, head back to it after the fight.
     const objD = objective ? Math.hypot(objective.x - bot.move.pos.x, objective.z - bot.move.pos.z) : Infinity;
     if (objD < 2.5 && !knife) input.forward = 0;
-    brain.goal = objective && objD < 14 ? { x: objective.x, y: 0, z: objective.z } : { ...tp };
+    // A precise objective (carrying the beacon home, grabbing it) wins over chasing the fight.
+    const pushObj = objective && (objD < 14 || ((objective as PreciseGoal).precise && tick >= (brain.detour ?? 0)));
+    if (pushObj) brain.goal = (objective as PreciseGoal).precise ? waypoint(bot, brain, map, objective, tick) : { x: objective.x, y: 0, z: objective.z };
+    else if (!(brain.detour && tick < brain.detour)) brain.goal = { ...tp };
   } else {
     brain.targetId = null;
     const pos = bot.move.pos;
@@ -166,6 +193,8 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
         if (Math.abs(near.at.y - pos.y) < 0.5 && Math.hypot(near.at.x - pos.x, near.at.z - pos.z) < 25) { brain.goal = { ...near.at }; brain.padGoal = true; }
       }
     }
+    // Touch objectives (a beacon to grab, a base to reach) need the exact spot, not somewhere near it.
+    if (objective && (objective as PreciseGoal).precise && !brain.zipTo && !brain.padGoal && tick >= (brain.detour ?? 0)) brain.goal = waypoint(bot, brain, map, objective, tick);
     const dx = brain.goal.x - bot.move.pos.x, dz = brain.goal.z - bot.move.pos.z;
     const wantYaw = Math.atan2(-dx, -dz);
     const turn = 4 * TICK_SECONDS;
@@ -197,7 +226,13 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
   if (brain.stuckTicks > 45) {
     brain.goal = null;
     brain.stuckTicks = 0;
-    yaw += Math.PI / 2 * (rnd(12) < 0.5 ? 1 : -1);
+    const turn = Math.PI / 2 * (rnd(12) < 0.5 ? 1 : -1);
+    yaw += turn;
+    // Blocked on the way to a precise objective: side-step around the obstacle for a moment.
+    if (objective && (objective as PreciseGoal).precise) {
+      brain.detour = tick + 70;
+      brain.goal = { x: bot.move.pos.x - Math.sin(yaw) * 7, y: 0, z: bot.move.pos.z - Math.cos(yaw) * 7 };
+    }
   }
 
   input.yaw = yaw;

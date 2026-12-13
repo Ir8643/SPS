@@ -6,7 +6,7 @@ import {
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
   type PlayerInput, type ServerMessage, type TimeOfDay, type Vec3, type WeaponState,
   jumpVelocity,
-  maxHealthFor, SPRAY, sprayHit, nearestDrop, BREACH, siteAt, isRoundMode, JUGG, gravityFor, speedFor, MUTATORS, type Mutator, modeLimits, MATCH_LENGTHS, type MatchLength,
+  maxHealthFor, SPRAY, sprayHit, nearestDrop, BREACH, siteAt, RELAY, isRoundMode, JUGG, gravityFor, speedFor, MUTATORS, type Mutator, modeLimits, MATCH_LENGTHS, type MatchLength,
 } from "@sps/shared";
 import type { Sfx } from "./audio.ts";
 import type { Hud } from "./hud.ts";
@@ -16,6 +16,7 @@ import { Avatar, FFA_ENEMY, TEAM_COLORS, buildMap, buildProps } from "./world.ts
 import { applyAtmosphere, ATMO, type Particles, type Rain } from "./atmosphere.ts";
 import { loadAssets } from "./assets.ts";
 import { WorldFx } from "./worldfx.ts";
+import { PAL } from "./palette.ts";
 import { Sprays } from "./sprays.ts";
 import { Ropes } from "./ropes.ts";
 import { Course, fmtTime } from "./course.ts";
@@ -212,6 +213,7 @@ export class Game {
     if (TOUCH) this.touch = new TouchControls(settings.touchScale ?? 1);
     if (this.touch) { this.touch.root.hidden = true; this.hud.root.appendChild(this.touch.root); }
     this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId), this.quality.lights > 0);
+    this.worldFx.carrierAt = (id) => (id === this.myId ? null : this.avatars.get(id)?.root.position ?? null);
     this.scene.add(this.worldFx.root);
     this.scene.add(this.sprays.root);
     this.scene.add(this.ropes.root);
@@ -754,6 +756,21 @@ export class Game {
         else { this.hud.message(`${ours ? "We captured" : "Enemy captured"} ${e.label}`, 2); announcer.say(ours ? "flagOurs" : "flagLost"); this.sfx.streak(ours); }
         break;
       }
+      case "beacon": {
+        // e.team owns the beacon: "ours" means our beacon.
+        const ours = e.team === this.teamOf(this.myId), me = e.by === this.myId;
+        const who = e.by ? (me ? "You" : esc(this.playerName(e.by))) : "";
+        if (e.kind === "grab") { this.hud.message(ours ? `${who} took our beacon` : me ? "You have the beacon: get it home" : `${who} has their beacon`, 2.2); announcer.say(ours ? "beaconTaken" : "beaconGrabbed"); }
+        else if (e.kind === "drop") this.hud.message(ours ? "Our beacon is down: touch it to send it home" : "Enemy beacon dropped", 2);
+        else if (e.kind === "return" || e.kind === "reset") { this.hud.message(ours ? "Our beacon is home" : "Enemy beacon returned", 1.8); if (ours) announcer.say("beaconHome"); }
+        else if (e.kind === "capture") {
+          if (me) this.hud.medal("Beacon captured", `+${RELAY.captureScore}`);
+          else this.hud.message(ours ? "They captured our beacon" : `${who} captured the beacon`, 2.4);
+          announcer.say(ours ? "beaconLost" : "beaconScored");
+          this.sfx.streak(!ours);
+        }
+        break;
+      }
       case "msg":
         this.hud.killfeed(`<span class="weap">${esc(e.text)}</span>`);
         break;
@@ -1065,6 +1082,9 @@ export class Game {
     // Parkour: the next ring shows like a ping.
     const ring = this.course && this.course.finished === null ? this.course.nextRing : null;
     if (ring) out.push({ x: ring.x, z: ring.z, enemy: false });
+    // Relay: both beacons always show, in the colour of the team that owns them.
+    const myTeam = this.teamOf(this.myId);
+    for (const b of this.world?.beacons ?? []) out.push({ x: b.p[0], z: b.p[2], enemy: b.team !== myTeam });
     return out;
   }
 
@@ -1393,6 +1413,12 @@ export class Game {
       }).join("");
       const mine = this.world.flags.filter((f) => f.owner === myTeam).length, theirs = this.world.flags.filter((f) => f.owner !== -1 && f.owner !== myTeam).length;
       this.hud.zone(`<b>STRONGHOLDS</b> ${chips} &middot; +${mine}/s vs +${theirs}/s`, "");
+    } else if (this.world?.beacons) {
+      const state = (b: NonNullable<WorldState["beacons"]>[number]) =>
+        b.carrier ? (b.carrier === this.myId ? "<span style=\"color:#facc15\">YOU HAVE IT</span>" : `carried by ${esc(this.playerName(b.carrier))}`)
+          : b.dropped > 0 ? `dropped &middot; home in ${Math.ceil(b.dropped)}s` : "home";
+      const own = this.world.beacons.find((b) => b.team === myTeam), enemy = this.world.beacons.find((b) => b.team !== myTeam);
+      if (own && enemy) this.hud.zone(`<b>RELAY</b> <b style="color:${PAL.ally}">Ours</b> ${state(own)} &middot; <b style="color:${PAL.enemy}">Theirs</b> ${state(enemy)}`, own.carrier ? "enemy" : enemy.carrier ? "ally" : "");
     } else if (!this.course) this.hud.zone("", "");
     this.updateUsePrompt();
     this.updateNadeWarning();
