@@ -67,7 +67,7 @@ export class GunPreview {
 
   /** Centre the gun and fit it to the view. */
   private frameGun() {
-    this.vm.update(0, 1, 0, 0, false, false, 0, 0);
+    this.vm.update(0, { ads: 1, bob: 0, speed: 0, reload: -1, sprinting: false, swapT: 0 });
     this.vm.root.position.set(0, 0, 0);
     this.vm.root.rotation.set(0, 0, 0);
     const box = new THREE.Box3().setFromObject(this.vm.root);

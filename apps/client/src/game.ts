@@ -98,6 +98,11 @@ export class Game {
   private bob = 0;
   private eyeSmooth: number = PLAYER.eyeHeight;
   private tilt = 0;
+  private prevYaw = 0;
+  private prevPitch = 0;
+  private camLandY = 0;
+  private camLandV = 0;
+  private reloadTotal = 1;
   private acc = 0;
   private last = performance.now();
   private raf = 0;
@@ -201,6 +206,7 @@ export class Game {
       if (e.code === "Digit1") this.wantSlot = 0;
       if (e.code === "Digit2") this.wantSlot = 1;
       if (e.code === "KeyG") this.lethalPressed = true;
+      if (e.code === "KeyI") this.viewmodel.inspect();
       if (e.code === "KeyQ") this.tacticalPressed = true;
       if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
       if (this.killcam && (e.code === "Space" || e.code === "KeyF")) this.stopKillcam();
@@ -396,10 +402,12 @@ export class Game {
     switch (e.e) {
       case "shot":
         if (e.by === this.myId) return;
+        this.avatars.get(e.by)?.fire();
         this.tracer(e.from, e.to, 0xffe08a);
         this.sfx.shot(weapon(e.weapon).cls, Math.hypot(e.from.x - eye.x, e.from.z - eye.z), this.pan(e.from));
         break;
       case "hit":
+        if (e.target !== this.myId) this.avatars.get(e.target)?.flinch();
         if (e.by === this.myId && e.target !== this.myId) {
           this.hud.hitmarker(e.kill, e.zone === "head");
           this.sfx.hit(e.zone === "head");
@@ -446,6 +454,7 @@ export class Game {
       }
       case "throw":
         if (e.by === this.myId) this.viewmodel.meleeSwing();
+        else this.avatars.get(e.by)?.swing();
         this.sfx.swing();
         if (e.by === this.myId) this.hud.popup(GEAR[e.gear].name.toUpperCase());
         break;
@@ -461,7 +470,7 @@ export class Game {
         this.sfx.boom(Math.hypot(e.at.x - eye.x, e.at.z - eye.z));
         break;
       case "melee":
-        if (e.by !== this.myId) this.sfx.swing();
+        if (e.by !== this.myId) { this.sfx.swing(); this.avatars.get(e.by)?.swing(); }
         break;
       case "streak": {
         const def = STREAKS[e.kind];
@@ -616,9 +625,16 @@ export class Game {
     const ctx = this.moveCtx(this.weapon);
     const wasGrounded = this.move.grounded;
     const wasMantling = this.move.mantle >= 0;
+    const fallSpeed = -this.move.vel.y;
     this.move = stepMovement(this.move, input, TICK_SECONDS, ctx);
     const reloadingBefore = this.weapon.reload > 0;
     const res = stepWeapon(this.weapon, input, TICK_SECONDS, this.move.sprinting, ctx.canMove && this.move.mantle < 0, this.mods);
+    if (!reloadingBefore && this.weapon.reload > 0) this.reloadTotal = this.weapon.reload + TICK_SECONDS;
+    if (!wasGrounded && this.move.grounded && fallSpeed > 3) {
+      const impact = Math.min(1, (fallSpeed - 3) / 9);
+      this.viewmodel.land(impact);
+      this.camLandV -= impact * 1.6;
+    }
     if (!reloadingBefore && this.weapon.reload > 0 && performance.now() - this.lastAmmoReload > 500) { this.sfx.reload(); this.lastAmmoReload = performance.now(); }
     if (wasGrounded && !this.move.grounded && this.move.vel.y > 0) this.sfx.jump();
     if (this.move.slide > 0 && !this.wasSliding) this.sfx.slide();
@@ -675,9 +691,11 @@ export class Game {
     if (this.move.grounded && this.move.slide <= 0) this.bob += dt * speed * 1.6;
     const bobY = this.move.grounded && this.move.slide <= 0 ? Math.abs(Math.sin(this.bob)) * 0.04 * Math.min(speed / 7, 1.3) * (1 - this.weapon.ads) : 0;
     this.tilt += ((this.move.slide > 0 ? -0.06 : 0) - this.tilt) * Math.min(1, dt * 10);
+    this.camLandV += (-this.camLandY * 140 - this.camLandV * 16) * dt;
+    this.camLandY += this.camLandV * dt;
     this.camera.position.set(
       this.move.pos.x + this.correction.x,
-      this.move.pos.y + this.eyeSmooth + this.correction.y + bobY,
+      this.move.pos.y + this.eyeSmooth + this.correction.y + bobY + this.camLandY * 0.12,
       this.move.pos.z + this.correction.z,
     );
     // Mantle and vault: dip the view toward the ledge, roll a little on vaults.
@@ -721,9 +739,22 @@ export class Game {
     if (kcp) this.viewmodel.setWeapon(kcp.weapon);
     else this.viewmodel.setWeapon(w.id, this.settings.camos?.[w.id]);
     tickCamo(dt);
-    this.viewmodel.update(dt, this.weapon.ads, this.bob, speed, this.weapon.reload > 0, this.move.sprinting, this.weapon.swap, mt);
+    // Per-frame look change, normalised to 60 fps so sway feels the same at any frame rate.
+    const norm = 1 / 60 / Math.max(dt, 1 / 240);
+    let dYaw = this.yaw - this.prevYaw;
+    if (dYaw > Math.PI) dYaw -= Math.PI * 2;
+    if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+    const lookYaw = dYaw * norm, lookPitch = (this.pitch - this.prevPitch) * norm;
+    this.prevYaw = this.yaw;
+    this.prevPitch = this.pitch;
+    const lateral = this.move.vel.x * Math.cos(this.yaw) - this.move.vel.z * Math.sin(this.yaw);
+    this.viewmodel.update(dt, {
+      ads: this.weapon.ads, bob: this.bob, speed, sprinting: this.move.sprinting, swapT: this.weapon.swap, mantle: mt,
+      reload: this.weapon.reload > 0 ? Math.min(1, 1 - this.weapon.reload / this.reloadTotal) : -1,
+      lookYaw, lookPitch, lateral, grounded: this.move.grounded, firing: this.weapon.sinceShot < 0.3,
+    });
     this.viewmodel.root.visible = (this.alive && !scoped) || !!kcp;
-    if (kcp) this.viewmodel.update(0, kcp.ads ? 1 : 0, 0, 0, false, false, 0, 0);
+    if (kcp) this.viewmodel.update(0, { ads: kcp.ads ? 1 : 0, bob: 0, speed: 0, reload: -1, sprinting: false, swapT: 0 });
 
     this.renderer.info.autoReset = false;
     this.renderer.info.reset();

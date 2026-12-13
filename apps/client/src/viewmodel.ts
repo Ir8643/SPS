@@ -77,6 +77,29 @@ function measure(obj: THREE.Object3D) {
 }
 
 /** First-person gun: a CC0 model with an optic, positioned so the optic lines up with the eye when aiming. */
+const INSPECT_TIME = 2.6;
+const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+/** A bump centred on c with half-width w, 0 outside. */
+const pulse = (x: number, c: number, w: number) => Math.max(0, 1 - Math.abs(x - c) / w);
+
+export interface VmPose {
+  ads: number;
+  bob: number;
+  speed: number;
+  /** Reload progress 0..1, or -1 when not reloading. */
+  reload: number;
+  sprinting: boolean;
+  swapT: number;
+  mantle?: number;
+  /** Camera turn this frame, radians. */
+  lookYaw?: number;
+  lookPitch?: number;
+  /** Sideways speed relative to the view, m/s (positive right). */
+  lateral?: number;
+  grounded?: boolean;
+  firing?: boolean;
+}
+
 export class ViewModel {
   root = new THREE.Group();
   private gun = new THREE.Group();
@@ -89,6 +112,17 @@ export class ViewModel {
   private kickRot = 0;
   private flashT = 0;
   private swing = 0;
+  private kickYaw = 0;
+  private kickRoll = 0;
+  private time = 0;
+  private sprintAmt = 0;
+  private airAmt = 0;
+  private swayX = 0;
+  private swayY = 0;
+  private strafe = 0;
+  private landY = 0;
+  private landV = 0;
+  private inspectT = 0;
   sight: SightKind = "iron";
 
   constructor() {
@@ -207,36 +241,104 @@ export class ViewModel {
     this.kickZ = 0.05;
     this.kickRot = 0.06;
     this.flashT = 0.05;
+    // A little random twist on every shot so sustained fire looks alive.
+    this.kickYaw += (Math.random() - 0.5) * 0.03;
+    this.kickRoll += (Math.random() - 0.5) * 0.05;
   }
   meleeSwing() { this.swing = 0.3; }
+  /** Landing impact, 0..1. */
+  land(amount: number) { this.landV -= Math.min(1, amount) * 0.9; }
+  /** Turn the gun over to look at it. Cancelled by firing, aiming or reloading. */
+  inspect() { if (this.inspectT <= 0) this.inspectT = INSPECT_TIME; }
 
-  update(dt: number, ads: number, bob: number, speed: number, reloading: boolean, sprinting: boolean, swapT: number, mantle = 0) {
+  update(dt: number, pose: VmPose) {
+    const { ads, bob, speed, reload, sprinting, swapT, mantle = 0 } = pose;
     this.kickZ *= Math.exp(-dt * 18);
     this.kickRot *= Math.exp(-dt * 14);
+    this.kickYaw *= Math.exp(-dt * 12);
+    this.kickRoll *= Math.exp(-dt * 10);
     this.flashT -= dt;
     this.swing = Math.max(0, this.swing - dt);
+    this.time += dt;
     this.flash.visible = this.flashT > 0;
     this.flash.scale.setScalar(0.8 + Math.random() * 0.8);
     this.flashLight.intensity = this.flashT > 0 ? 3 : 0;
+
+    // Smooth blends instead of snapping between poses.
+    const ease = (cur: number, target: number, rate: number) => cur + (target - cur) * Math.min(1, dt * rate);
+    this.sprintAmt = ease(this.sprintAmt, sprinting ? 1 : 0, 9);
+    this.airAmt = ease(this.airAmt, pose.grounded === false ? 1 : 0, 8);
+    // Look sway: the gun trails behind the camera, then springs back.
+    const lookYaw = pose.lookYaw ?? 0, lookPitch = pose.lookPitch ?? 0;
+    const limit = 0.08 * (1 - ads * 0.85);
+    this.swayX = ease(this.swayX, Math.max(-limit, Math.min(limit, -lookYaw * 0.6)), 10);
+    this.swayY = ease(this.swayY, Math.max(-limit, Math.min(limit, lookPitch * 0.6)), 10);
+    this.strafe = ease(this.strafe, (pose.lateral ?? 0) / 7, 8);
+    // Landing: a damped spring that dips the gun and brings it back.
+    this.landV += (-this.landY * 120 - this.landV * 14) * dt;
+    this.landY += this.landV * dt;
+    if (pose.firing || ads > 0.2 || reload >= 0) this.inspectT = 0;
+    this.inspectT = Math.max(0, this.inspectT - dt);
+
     const aim = new THREE.Vector3(0, 0, -this.relief);
     const e = ads * ads * (3 - 2 * ads);
     const p = HIP.clone().lerp(aim, e);
-    const bobAmt = (1 - ads * 0.95) * Math.min(speed / 7, 1.3);
-    p.x += Math.sin(bob) * 0.012 * bobAmt;
-    p.y += Math.abs(Math.cos(bob)) * 0.012 * bobAmt;
+    const hip = 1 - e;
+    const bobAmt = (1 - ads * 0.95) * Math.min(speed / 7, 1.3) * (1 - this.airAmt);
+    // Figure-eight bob, bigger while sprinting.
+    const big = 1 + this.sprintAmt * 1.6;
+    p.x += Math.sin(bob) * 0.012 * bobAmt * big;
+    p.y += Math.abs(Math.cos(bob)) * 0.012 * bobAmt * big;
+    // Idle breathing, much smaller when aiming.
+    const breathe = 1 - ads * 0.8;
+    p.x += Math.sin(this.time * 0.9) * 0.0025 * breathe;
+    p.y += Math.sin(this.time * 1.7) * 0.002 * breathe;
     p.z += this.kickZ * (1 - ads * 0.6);
-    if (reloading) p.y -= 0.12;
+    p.x += this.swayX * 0.25 * hip - this.strafe * 0.012;
+    p.y += this.swayY * 0.2 * hip + this.landY * 0.06 + this.airAmt * 0.012 * hip;
+    // Sprint: gun swings down and across.
+    p.x -= this.sprintAmt * 0.01;
+    p.y -= this.sprintAmt * 0.03;
+    p.z += this.sprintAmt * 0.04;
     if (swapT > 0) p.y -= swapT * 1.2;
     // Hands drop and tuck while climbing.
     p.y -= mantle * 0.22;
     p.x += mantle * 0.06;
+
+    // Reload choreography on the gun itself: tip in, mag out, slap in, rack, back up.
+    let rx = 0, ry = 0, rz = 0;
+    if (reload >= 0) {
+      const r = reload;
+      const tipIn = smooth(Math.min(1, r / 0.18)) * (1 - smooth(Math.max(0, (r - 0.82) / 0.18)));
+      rx += tipIn * 0.12;
+      rz += tipIn * 0.28;
+      p.y -= tipIn * 0.06;
+      p.x -= tipIn * 0.03;
+      // Mag out jolt at 30%, mag in slap at 60%, charging handle at 80%.
+      rx += pulse(r, 0.3, 0.08) * -0.08;
+      rx += pulse(r, 0.6, 0.06) * 0.08;
+      p.y += pulse(r, 0.6, 0.06) * 0.015;
+      ry += pulse(r, 0.8, 0.07) * 0.18;
+      p.z += pulse(r, 0.8, 0.07) * 0.02;
+    }
+    if (this.inspectT > 0) {
+      const t = 1 - this.inspectT / INSPECT_TIME;
+      const k = smooth(Math.min(1, t / 0.2)) * (1 - smooth(Math.max(0, (t - 0.8) / 0.2)));
+      // Turn it to show the side, then tilt to show the top.
+      ry += k * (0.9 + Math.sin(t * Math.PI * 2) * 0.15);
+      rz += k * (t > 0.5 ? -0.6 * smooth((t - 0.5) / 0.3) : 0.3);
+      rx += k * 0.15;
+      p.x -= k * 0.03;
+      p.z -= k * 0.1;
+      p.y += k * 0.02;
+    }
+    this.gun.rotation.set(rx, ry, rz);
     this.root.position.copy(p);
     // Recoil rotates the gun around the sight, so the reticle stays centred while the gun kicks.
-    const hip = 1 - e;
     this.root.rotation.set(
-      this.kickRot * (1 - ads * 0.7) + HIP_PITCH * hip + (sprinting ? -0.35 : 0) + (reloading ? 0.4 : 0),
-      HIP_YAW * hip + (sprinting ? 0.5 : 0),
-      (sprinting ? 0.25 : 0) + mantle * 0.5,
+      this.kickRot * (1 - ads * 0.7) + HIP_PITCH * hip - this.sprintAmt * 0.08 + this.swayY * hip - this.landY * 0.04,
+      HIP_YAW * hip + this.sprintAmt * 0.45 + this.swayX * hip + this.kickYaw * (1 - ads * 0.8),
+      this.sprintAmt * 0.3 + mantle * 0.5 - this.strafe * 0.06 * (1 - ads * 0.7) + this.kickRoll * (1 - ads * 0.8) + Math.sin(bob) * 0.02 * this.sprintAmt,
     );
     this.root.rotation.x += mantle * 0.6;
     if (this.swing > 0) {
