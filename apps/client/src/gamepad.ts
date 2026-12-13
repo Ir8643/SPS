@@ -25,11 +25,32 @@ function stick(x: number, y: number): [number, number] {
 
 export class Gamepads {
   private prev: boolean[] = [];
+  private pad: Gamepad | null = null;
+  private busyUntil = 0;
+  /** Rumble strength multiplier; 0 turns it off. */
+  strength = 1;
+
+  /**
+   * Shake the connected pad (where the browser supports it). A stronger effect
+   * replaces a weaker one still playing; a weaker one never cuts a stronger one short.
+   */
+  rumble(strong: number, weak: number, ms: number) {
+    const act = (this.pad as (Gamepad & { vibrationActuator?: { playEffect?: (t: string, p: object) => Promise<unknown> } }) | null)?.vibrationActuator;
+    if (!act?.playEffect || this.strength <= 0) return;
+    const now = performance.now();
+    const level = Math.max(strong, weak);
+    if (now < this.busyUntil && level <= this.level) return;
+    this.level = level;
+    this.busyUntil = now + ms;
+    act.playEffect("dual-rumble", { duration: ms, strongMagnitude: Math.min(1, strong * this.strength), weakMagnitude: Math.min(1, weak * this.strength) }).catch(() => {});
+  }
+  private level = 0;
 
   /** The first connected pad's state, or null when none is plugged in. */
   poll(): PadState | null {
     const pads = typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [];
     const pad = [...pads].find((p): p is Gamepad => !!p && p.connected);
+    this.pad = pad ?? null;
     if (!pad) { this.prev = []; return null; }
     const now = pad.buttons.map((b, i) => b.pressed || b.value > (i === PAD.LT || i === PAD.RT ? 0.35 : 0.5));
     const prev = this.prev;
