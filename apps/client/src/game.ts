@@ -13,7 +13,7 @@ import type { Hud } from "./hud.ts";
 import type { Connection } from "./net.ts";
 import type { Settings } from "./settings.ts";
 import { Avatar, FFA_ENEMY, TEAM_COLORS, buildMap, buildProps } from "./world.ts";
-import { applyAtmosphere, ATMO, type Particles } from "./atmosphere.ts";
+import { applyAtmosphere, ATMO, type Particles, type Rain } from "./atmosphere.ts";
 import { loadAssets } from "./assets.ts";
 import { WorldFx } from "./worldfx.ts";
 import { Sprays } from "./sprays.ts";
@@ -210,11 +210,14 @@ export class Game {
     });
     const atmo = applyAtmosphere(this.scene, this.map, this.quality, this.tod);
     this.particles = atmo.particles;
+    this.rain = atmo.rain;
     // Brightness scales the two scene lights; their base strength is kept so the slider can move live.
     this.lights = [[atmo.sun, atmo.sun.intensity], [atmo.hemi, atmo.hemi.intensity]];
     this.applyBrightness();
     for (let i = 0; i < this.quality.lights; i++) { const l = new THREE.PointLight(0xff9a40, 0, 15); this.lightPool.push(l); this.scene.add(l); }
-    this.stopAmbience = this.sfx.ambience(ATMO[this.map.id].ambience);
+    this.stopAmbience = this.sfx.ambience(atmo.ambience);
+    // A storm keeps the map's own bed under the rain.
+    if (atmo.ambience !== ATMO[this.map.id].ambience) { const rain = this.stopAmbience, bed = this.sfx.ambience(ATMO[this.map.id].ambience); this.stopAmbience = () => { rain(); bed(); }; }
     this.vmScene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2.2));
     const key = new THREE.DirectionalLight(0xffffff, 1.5);
     key.position.set(1, 2, 1);
@@ -416,7 +419,37 @@ export class Game {
   /** Perk modifiers, plus Overdrive while it runs; must match the server for prediction. */
   private liveMods(): PerkMods { return this.overdrive > 0 ? overdriveMods(this.mods) : this.mods; }
   private lights: Array<[THREE.Light, number]> = [];
-  private applyBrightness() { const b = this.settings.brightness ?? 1; for (const [l, base] of this.lights) l.intensity = base * b; }
+  private applyBrightness() { const b = this.settings.brightness ?? 1; for (const [l, base] of this.lights) l.intensity = base * b * (1 + this.flash * 1.6); }
+  private rain: Rain | null = null;
+  /** Lightning: 0..1 flash strength, and when the next strike comes. */
+  private flash = 0;
+  private nextStrike = 6 + Math.random() * 8;
+  private thunderIn = -1;
+  private thunderNear = 0.5;
+  private updateStorm(dt: number) {
+    if (!this.rain) return;
+    this.rain.update(dt, this.camera.position);
+    this.nextStrike -= dt;
+    if (this.nextStrike <= 0) {
+      this.nextStrike = 9 + Math.random() * 14;
+      this.flash = 1;
+      this.thunderNear = 0.3 + Math.random() * 0.7;
+      // Closer strikes boom sooner.
+      this.thunderIn = 0.3 + (1 - this.thunderNear) * 2.5;
+    }
+    if (this.thunderIn > 0 && (this.thunderIn -= dt) <= 0) this.sfx.thunder(this.thunderNear);
+    if (this.flash > 0) {
+      // Two quick flickers, then fade.
+      this.flash = Math.max(0, this.flash - dt * 3.2);
+      const f = this.flash;
+      const shaped = f > 0.75 ? 1 : f > 0.6 ? 0.25 : f;
+      const save = this.flash;
+      this.flash = shaped;
+      this.applyBrightness();
+      this.flash = save;
+      if (save === 0) this.applyBrightness();
+    }
+  }
   applySettings(s: Settings) { this.settings = s; this.keymap.set(s.keys ?? {}); this.sfx.volume = s.volume; this.mods = perkMods(validPerks(s.perks)); this.applyBrightness(); }
   setFakeLag(ms: number) { this.conn.fakeLagMs = ms; this.conn.fakeJitterMs = ms > 0 ? ms * 0.1 : 0; }
 
@@ -1060,6 +1093,7 @@ export class Game {
     if (Math.abs(this.camera.fov - vfov) > 0.01) { this.camera.fov += (vfov - this.camera.fov) * Math.min(1, dt * 20); this.camera.updateProjectionMatrix(); }
 
     this.particles?.update(dt);
+    this.updateStorm(dt);
     const kc = this.killcam;
     if (kc && (this.alive || kc.t >= kc.end)) this.stopKillcam();
     if (this.killcam) {
