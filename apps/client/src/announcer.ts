@@ -2,7 +2,7 @@
 export type Line =
   | "start" | "lead" | "lost" | "double" | "triple" | "multi" | "streak3" | "streak5" | "streak7"
   | "headshot" | "lastkill" | "win" | "lose" | "draw" | "revenge" | "firstblood"
-  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "overdriveFriendly" | "overdriveEnemy" | "sentryFriendly" | "sentryEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost"
+  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "overdriveFriendly" | "overdriveEnemy" | "sentryFriendly" | "sentryEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost" | "flagOurs" | "flagLost" | "flagNeutral"
   | "roundWon" | "roundLost" | "roundDraw" | "lastAlive";
 
 const TEXT: Record<Line, string[]> = {
@@ -33,6 +33,9 @@ const TEXT: Record<Line, string[]> = {
   zoneMoved: ["Zone is moving. Reposition."],
   zoneOurs: ["Zone secured."],
   zoneLost: ["They have the zone. Take it back."],
+  flagOurs: ["Point secured.", "We have the point."],
+  flagLost: ["We lost a point.", "They took a point."],
+  flagNeutral: ["Point neutralized."],
   roundWon: ["Round is ours.", "Squad wiped. Round won."],
   roundLost: ["We lost the round. Reset."],
   roundDraw: ["Round drawn."],

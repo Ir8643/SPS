@@ -117,7 +117,10 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
       input.lethal = true;
       pitch = Math.max(pitch, 0.18);
     }
-    brain.goal = { ...tp };
+    // On an objective, hold it while fighting; near one, head back to it after the fight.
+    const objD = objective ? Math.hypot(objective.x - bot.move.pos.x, objective.z - bot.move.pos.z) : Infinity;
+    if (objD < 2.5 && !knife) input.forward = 0;
+    brain.goal = objective && objD < 14 ? { x: objective.x, y: 0, z: objective.z } : { ...tp };
   } else {
     brain.targetId = null;
     const pos = bot.move.pos;
@@ -154,10 +157,11 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
       const spawns = map.spawns.flat();
       brain.goal = pick && rnd(9) < 0.7 ? { ...pick.move.pos } : { ...(spawns[Math.floor(rnd(10) * spawns.length)] ?? { x: 0, y: 0, z: 0 }) };
       // Objective modes: most of the time, play the zone.
-      if (objective && rnd(15) < 0.8) brain.goal = { x: objective.x + (rnd(16) - 0.5) * 4, y: 0, z: objective.z + (rnd(17) - 0.5) * 4 };
+      const useObj = objective !== null && rnd(15) < 0.8;
+      if (useObj) brain.goal = { x: objective.x + (rnd(16) - 0.5) * 4, y: 0, z: objective.z + (rnd(17) - 0.5) * 4 };
       // Sometimes take a launch pad up to high ground instead.
       const pads = map.pads ?? [];
-      if (pads.length && rnd(19) < 0.3) {
+      if (pads.length && !useObj && rnd(19) < 0.3) {
         const near = [...pads].sort((a, b) => Math.hypot(a.at.x - pos.x, a.at.z - pos.z) - Math.hypot(b.at.x - pos.x, b.at.z - pos.z))[0]!;
         if (Math.abs(near.at.y - pos.y) < 0.5 && Math.hypot(near.at.x - pos.x, near.at.z - pos.z) < 25) { brain.goal = { ...near.at }; brain.padGoal = true; }
       }
