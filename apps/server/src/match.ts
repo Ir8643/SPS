@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, TIMES_OF_DAY, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
+  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, PLAYER, PRIMARY_IDS,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -247,6 +247,14 @@ export class Match extends DurableObject<Env> {
         if (![x, y, z].every((v) => Number.isFinite(v)) || Math.abs(x!) > h || Math.abs(z!) > h || y! < -5 || y! > 60) return;
         p.lastMarkAt = this.now;
         this.events.push({ e: "mark", by: p.id, team: p.team, at: { x: x!, y: y!, z: z! }, enemy: msg.enemy === true });
+        break;
+      }
+      case "say": {
+        const line = Number(msg.line);
+        if (this.phase !== "playing") return;
+        if (!Number.isInteger(line) || line < 0 || line >= QUICK_CHAT.length || this.now - p.lastSayAt < 1.5) return;
+        p.lastSayAt = this.now;
+        this.events.push({ e: "say", by: p.id, team: p.team, line });
         break;
       }
       case "addBot":
@@ -913,7 +921,7 @@ export class Match extends DurableObject<Env> {
             stun: Math.max(0, p.stunUntil - this.now), lethal: { id: p.lethal, n: p.lethalN }, tactical: { id: p.tactical, n: p.tacticalN },
           }
           : null,
-        events: events.some((e) => e.e === "mark") ? events.filter((e) => e.e !== "mark" || e.team === p.team) : events,
+        events: events.some((e) => e.e === "mark" || e.e === "say") ? events.filter((e) => (e.e !== "mark" && e.e !== "say") || !this.teams || e.team === p.team) : events,
         teamScore: [...this.teamScore],
         timeLeft,
         world,

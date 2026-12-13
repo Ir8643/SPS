@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {
-  MAPS, MODES, PLAYER, TICK_RATE, TICK_SECONDS,
+  MAPS, MODES, PLAYER, QUICK_CHAT, TICK_RATE, TICK_SECONDS,
   activeWeapon, cloneMove, cloneWeapon, emptyInput, eyeHeight, lookDir, newMoveState, newWeaponState,
   playerHeight, rayWorld, sourceName, GEAR, WEAPONS, STREAKS, nextStreak, perkMods, validPerks, type PerkMods, type SelfState, type WorldState, recoilFor, spreadOffset, stepMovement, stepWeapon, weapon,
   type GameEvent, type GameMap, type MapId, type ModeId, type MoveState, type NetPlayer, type Phase,
@@ -217,11 +217,13 @@ export class Game {
       const kb = this.keymap;
       if (kb.is("reload", e.code)) this.reloadPressed = true;
       if (kb.is("melee", e.code)) this.meleePressed = true;
-      if (kb.is("slot1", e.code)) this.wantSlot = 0;
-      if (kb.is("slot2", e.code)) this.wantSlot = 1;
+      if (kb.is("slot1", e.code) && !this.chatOpen) this.wantSlot = 0;
+      if (kb.is("slot2", e.code) && !this.chatOpen) this.wantSlot = 1;
       if (kb.is("lethal", e.code)) this.lethalPressed = true;
       if (kb.is("inspect", e.code)) this.viewmodel.inspect();
       if (kb.is("ping", e.code)) this.ping();
+      if (kb.is("chat", e.code)) this.toggleChat();
+      if (this.chatOpen && /^Digit[1-8]$/.test(e.code)) { this.say(Number(e.code.slice(5)) - 1); return; }
       if (kb.is("tactical", e.code)) this.tacticalPressed = true;
       if (e.code === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
       if (this.killcam && (kb.is("jump", e.code) || kb.is("melee", e.code))) this.stopKillcam();
@@ -262,6 +264,7 @@ export class Game {
       if (!this.locked) {
         this.keys.clear();
         this.mouse.left = this.mouse.right = false;
+        this.toggleChat(false);
         if (this.running) this.onPause();
       }
     };
@@ -364,6 +367,7 @@ export class Game {
     if (t.take("tactical")) this.tacticalPressed = true;
     if (t.take("board")) this.showBoard = !this.showBoard;
     if (t.take("ping")) this.ping();
+    if (t.take("chat")) this.toggleChat();
     if (t.take("pause")) {
       this.touchActive = false;
       t.reset();
@@ -578,6 +582,13 @@ export class Game {
       case "mark":
         this.addMark(e.by, e.at, e.enemy);
         break;
+      case "say": {
+        const ally = MODES[this.mode].teams && e.team === this.teamOf(this.myId);
+        const who = `<b class="${ally || e.by === this.myId ? "ally" : "enemy"}">${esc(this.playerName(e.by))}</b>`;
+        this.hud.killfeed(`${MODES[this.mode].teams ? '<span class="weap">[Team]</span> ' : ""}${who}: ${esc(QUICK_CHAT[e.line] ?? "")}`);
+        this.sfx.ping(false);
+        break;
+      }
       case "melee":
         if (e.by !== this.myId) { this.sfx.swing(); this.avatars.get(e.by)?.swing(); }
         break;
@@ -653,6 +664,35 @@ export class Game {
     if (lead < 0 && this.lead > 0) announcer.say("lost");
     this.lead = lead;
     if (!this.saidLastKill && ours === MODES[this.mode].scoreLimit - 1) { this.saidLastKill = true; announcer.say("lastkill"); }
+  }
+
+  private chatOpen = false;
+  private chatEl: HTMLDivElement | null = null;
+  private lastSay = -9;
+
+  /** Quick chat menu: T opens it, a number sends a line, T or Esc closes it. */
+  private toggleChat(open = !this.chatOpen) {
+    if (open && this.phase !== "playing") return;
+    this.chatOpen = open;
+    if (!this.chatEl) {
+      this.chatEl = document.createElement("div");
+      this.chatEl.id = "quickchat";
+      this.chatEl.innerHTML = `<b>Quick chat</b>${QUICK_CHAT.map((l, i) => `<button data-line="${i}"><kbd>${i + 1}</kbd>${esc(l)}</button>`).join("")}`;
+      this.chatEl.addEventListener("pointerdown", (ev) => {
+        const b = (ev.target as HTMLElement).closest("button");
+        if (b) { ev.preventDefault(); ev.stopPropagation(); this.say(Number(b.dataset.line)); }
+      });
+      this.hud.root.appendChild(this.chatEl);
+    }
+    this.chatEl.classList.toggle("open", open);
+  }
+
+  private say(line: number) {
+    this.toggleChat(false);
+    const now = performance.now() / 1000;
+    if (now - this.lastSay < 1.5) return;
+    this.lastSay = now;
+    this.conn.send({ t: "say", line });
   }
 
   private marks: { el: HTMLDivElement; dist: HTMLSpanElement; pos: THREE.Vector3; t: number; life: number; enemy: boolean }[] = [];

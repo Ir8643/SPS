@@ -8,7 +8,7 @@ export const TOUCH = typeof window !== "undefined" &&
   (new URLSearchParams(location.search).has("touch") || matchMedia("(pointer: coarse)").matches);
 
 type Hold = "fire" | "ads" | "jump" | "crouch";
-type Tap = "reload" | "melee" | "swap" | "lethal" | "tactical" | "pause" | "board" | "ping";
+type Tap = "reload" | "melee" | "swap" | "lethal" | "tactical" | "pause" | "board" | "ping" | "chat";
 
 const BUTTONS: Array<{ id: Hold | Tap; label: string; x: number; y: number; size?: number; hold?: boolean; toggle?: boolean }> = [
   { id: "fire", label: "FIRE", x: 120, y: 120, size: 84, hold: true },
@@ -45,7 +45,7 @@ export class TouchControls {
     this.root.appendChild(this.base);
     const top = document.createElement("div");
     top.className = "t-top";
-    for (const [id, label] of [["ping", "◎"], ["pause", "II"], ["board", "☰"]] as const) {
+    for (const [id, label] of [["chat", "✉"], ["ping", "◎"], ["pause", "II"], ["board", "☰"]] as const) {
       const b = document.createElement("button");
       b.textContent = label;
       b.onpointerdown = (e) => { e.stopPropagation(); this.taps.add(id); };
