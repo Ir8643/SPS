@@ -348,3 +348,6 @@ body.nogear #gear { display: none !important; }
 #zone-status .flag i { position: absolute; left: 0; bottom: 0; height: 3px; background: #fff; }
 #zone-status .flag i.ally { background: #93c5fd; } #zone-status .flag i.enemy { background: #fca5a5; }
 body.cb #zone-status .flag.enemy { background: #c2410c; } body.cb #zone-status .flag i.enemy { background: #ffb020; }
+#use-prompt { position: absolute; top: 62%; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 6px; background: rgba(0,0,0,0.55); font-size: 14px; pointer-events: auto; cursor: pointer; white-space: nowrap; }
+#use-prompt kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 6px; border-radius: 4px; background: #f8fafc; color: #0f172a; font: 700 12px system-ui, sans-serif; text-align: center; }
+#use-prompt .ammo { color: #94a3b8; margin-left: 6px; font-size: 12px; }

@@ -28,6 +28,23 @@ const LENGTH: Record<WeaponClass, number> = { ar: 0.78, smg: 0.58, lmg: 0.92, dm
 /** Distance from the eye to the sight when fully aimed. */
 const EYE_RELIEF: Record<SightKind, number> = { iron: 0.16, reddot: 0.2, holo: 0.2, scope: 0.12 };
 
+/** A world-size model of a gun for dropped weapons, centred on its middle, barrel down -Z. */
+export function pickupModel(id: WeaponId): THREE.Object3D {
+  const w = weapon(id);
+  const body = gunModel(MODEL_BY_ID[w.id] ?? MODEL[w.cls]);
+  const holder = new THREE.Group();
+  if (!body) {
+    holder.add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, LENGTH[w.cls]), new THREE.MeshLambertMaterial({ color: 0x334155 })));
+    return holder;
+  }
+  const raw = new THREE.Box3().setFromObject(body);
+  body.scale.setScalar(LENGTH[w.cls] / Math.max(0.01, raw.max.z - raw.min.z));
+  const box = new THREE.Box3().setFromObject(body);
+  body.position.sub(box.getCenter(new THREE.Vector3()));
+  holder.add(body);
+  return holder;
+}
+
 const HIP = new THREE.Vector3(0.11, -0.07, -0.2);
 /** At the hip the gun is angled slightly out and down so it lies along the bottom right of the screen. */
 const HIP_YAW = -0.1, HIP_PITCH = -0.05;
