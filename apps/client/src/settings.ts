@@ -39,6 +39,7 @@ export interface Settings {
   /** Chosen attachment per weapon id. */
   attachments: Record<string, AttachmentId>;
   damageNumbers: boolean;
+  subtitles?: boolean;
   crosshair: { color: string; size: number; thick: number; dot: boolean; dynamic: boolean };
 }
 
