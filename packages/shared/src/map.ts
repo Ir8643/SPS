@@ -118,6 +118,11 @@ const yard: GameMap = {
     b(-22, 0, 4, 4, 1.2, 0, "crate", C_WOOD),
     b(22, 0, 4, 4, 1.2, 0, "crate", C_WOOD),
   ],
+  pads: [
+    // Up onto the stacked containers in each left lane.
+    pad({ x: -12, y: 0, z: -12 }, { x: -18, y: 5.2, z: -12 }),
+    pad({ x: 12, y: 0, z: 12 }, { x: 18, y: 5.2, z: 12 }),
+  ],
   spawns: [
     [{ x: -6, y: 0, z: -27 }, { x: 0, y: 0, z: -27 }, { x: 6, y: 0, z: -27 }, { x: -24, y: 0, z: -24 }, { x: 24, y: 0, z: -24 }, { x: 0, y: 0, z: -20 }],
     [{ x: 6, y: 0, z: 27 }, { x: 0, y: 0, z: 27 }, { x: -6, y: 0, z: 27 }, { x: 24, y: 0, z: 24 }, { x: -24, y: 0, z: 24 }, { x: 0, y: 0, z: 20 }],

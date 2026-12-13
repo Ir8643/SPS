@@ -36,6 +36,19 @@ export class Radar {
       g.fillStyle = z.kind === "fire" ? "rgba(255, 110, 40, 0.6)" : "rgba(90, 200, 255, 0.6)";
       g.fillRect(toPx(z.min.x), toPx(z.min.z), (z.max.x - z.min.x) * this.scale, (z.max.z - z.min.z) * this.scale);
     }
+    // Launch pads: a green dot with a short line toward where they land.
+    for (const p of map.pads ?? []) {
+      g.strokeStyle = "rgba(92, 242, 181, 0.7)";
+      g.lineWidth = Math.max(1, this.scale * 0.35);
+      g.beginPath();
+      g.moveTo(toPx(p.at.x), toPx(p.at.z));
+      g.lineTo(toPx(p.to.x), toPx(p.to.z));
+      g.stroke();
+      g.fillStyle = "rgba(92, 242, 181, 0.95)";
+      g.beginPath();
+      g.arc(toPx(p.at.x), toPx(p.at.z), Math.max(2, p.r * this.scale), 0, Math.PI * 2);
+      g.fill();
+    }
   }
 
   draw(me: { x: number; z: number; yaw: number }, players: NetPlayer[], myId: string, myTeam: number, teams: boolean, pulse = false, zone: { x: number; z: number; r: number; owner: number } | null = null, cores: Array<{ p: [number, number, number]; team: number }> = [], marks: Array<{ x: number; z: number; enemy: boolean }> = []) {
