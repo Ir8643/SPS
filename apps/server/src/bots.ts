@@ -49,7 +49,9 @@ const angleDiff = (a: number, b: number) => {
 export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = [], objective: Vec3 | null = null, passive = false, skill: BotSkill = "normal"): PlayerInput {
   const k = SKILL[skill];
   const input = emptyInput(bot.lastInput.seq + 1);
-  input.slot = 0;
+  // Out of rounds with a knife in the other hand: go for the knife.
+  const ws = bot.weapon;
+  input.slot = ws.ammo[0] === 0 && ws.reserve[0] === 0 && ws.reload === 0 && ws.loadout[1] === "knife" ? 1 : 0;
   input.viewTick = tick;
   let yaw = bot.lastInput.yaw;
   let pitch = bot.lastInput.pitch;

@@ -37,3 +37,21 @@ describe("bot traversal", () => {
     expect(best.zip).toBe(true);
   });
 });
+
+describe("bot weapons", () => {
+  it("draws the knife when the gun is empty with nothing in reserve", async () => {
+    const { MAPS, newMoveState, newWeaponState } = await import("@sps/shared");
+    const { botThink, newBrain } = await import("./bots.ts");
+    const { newPlayer } = await import("./player.ts");
+    const map = MAPS.yard;
+    const bot = newPlayer("b", "Bot", 0, null, newBrain(3), 0);
+    bot.alive = true;
+    bot.move = newMoveState({ ...map.spawns[0]![0]! });
+    bot.weapon = newWeaponState(["warden", "knife"]);
+    bot.weapon.ammo = [1, 0];
+    bot.weapon.reserve = [0, 0];
+    expect(botThink(bot, bot.bot!, [bot], map, 1, false).slot).toBe(0);
+    bot.weapon.ammo = [0, 0];
+    expect(botThink(bot, bot.bot!, [bot], map, 2, false).slot).toBe(1);
+  });
+});
