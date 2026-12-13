@@ -513,6 +513,7 @@ export class Game {
     return {
       boxes: this.map.boxes,
       pads: this.map.pads,
+      zips: this.map.zips,
       speedMult: activeWeapon(ws).moveMult * this.liveMods().speedMult * (this.stun > 0 ? 0.55 : 1) * (this.mode === "infected" && this.teamOf(this.myId) === 1 ? 1.08 : 1),
       ads: ws.ads > 0.5,
       canMove: this.alive && this.phase === "playing",
@@ -918,6 +919,7 @@ export class Game {
     const input = this.sampleInput();
     const ctx = this.moveCtx(this.weapon);
     const wasGrounded = this.move.grounded;
+    const wasZip = this.move.zip >= 0;
     const wasMantling = this.move.mantle >= 0;
     const fallSpeed = -this.move.vel.y;
     this.move = stepMovement(this.move, input, TICK_SECONDS, ctx);
@@ -930,7 +932,9 @@ export class Game {
       this.camLandV -= impact * 1.6;
     }
     if (!reloadingBefore && this.weapon.reload > 0 && performance.now() - this.lastAmmoReload > 500) { this.sfx.reload(); this.lastAmmoReload = performance.now(); }
-    if (wasGrounded && !this.move.grounded && this.move.vel.y > 0) {
+    if (!wasZip && this.move.zip >= 0) this.sfx.zip();
+    if (wasZip && this.move.zip < 0) this.sfx.mantle();
+    if (wasGrounded && !this.move.grounded && this.move.vel.y > 0 && this.move.zip < 0) {
       if (this.move.vel.y > jumpVelocity() * 1.3) this.sfx.launch();
       else this.sfx.jump();
     }

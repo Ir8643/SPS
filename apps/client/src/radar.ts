@@ -36,6 +36,17 @@ export class Radar {
       g.fillStyle = z.kind === "fire" ? "rgba(255, 110, 40, 0.6)" : "rgba(90, 200, 255, 0.6)";
       g.fillRect(toPx(z.min.x), toPx(z.min.z), (z.max.x - z.min.x) * this.scale, (z.max.z - z.min.z) * this.scale);
     }
+    // Ziplines: thin pale lines.
+    for (const z of map.zips ?? []) {
+      g.strokeStyle = "rgba(230, 236, 245, 0.8)";
+      g.lineWidth = Math.max(1, this.scale * 0.25);
+      g.setLineDash([3, 2]);
+      g.beginPath();
+      g.moveTo(toPx(z.a.x), toPx(z.a.z));
+      g.lineTo(toPx(z.b.x), toPx(z.b.z));
+      g.stroke();
+      g.setLineDash([]);
+    }
     // Launch pads: a green dot with a short line toward where they land.
     for (const p of map.pads ?? []) {
       g.strokeStyle = "rgba(92, 242, 181, 0.7)";

@@ -56,3 +56,21 @@ describe("launch pads", () => {
     }
   }
 });
+
+describe("ziplines", () => {
+  it("rooftops: jump into the cable, ride it to the far roof and let go", async () => {
+    const { TICK_SECONDS, emptyInput, newMoveState, stepMovement } = await import("./index.ts");
+    const map = MAPS.rooftops;
+    const ctx = { boxes: map.boxes, zips: map.zips, speedMult: 1, ads: false, canMove: true };
+    let s = newMoveState({ x: -15, y: 5, z: -10.5 });
+    let rode = false;
+    for (let t = 0; t < 400; t++) {
+      s = stepMovement(s, { ...emptyInput(t), jump: t === 2, yaw: Math.PI }, TICK_SECONDS, ctx);
+      if (s.zip >= 0) rode = true;
+      if (rode && s.zip < 0 && s.grounded) break;
+    }
+    expect(rode).toBe(true);
+    expect(s.pos.y).toBeCloseTo(5, 1);
+    expect(s.pos.z).toBeGreaterThan(10);
+  });
+});

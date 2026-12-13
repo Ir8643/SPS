@@ -33,6 +33,7 @@ export class WorldFx {
 
   constructor(map: GameMap, private myTeamOf: () => number, lights = true) {
     this.addPads(map);
+    this.addZips(map);
     for (const z of map.zones ?? []) {
       const w = z.max.x - z.min.x, d = z.max.z - z.min.z;
       const color = z.kind === "fire" ? 0xff6a1a : 0x5ad1ff;
@@ -66,6 +67,27 @@ export class WorldFx {
   }
 
   setProps(group: THREE.Object3D) { this.props = group; }
+
+  /** Ziplines: a dark cable with an anchor block and a short post at each end. */
+  private addZips(map: GameMap) {
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0x23262b, metalness: 0.8, roughness: 0.4 });
+    const anchorMat = new THREE.MeshStandardMaterial({ color: 0xd9a63a, metalness: 0.5, roughness: 0.5 });
+    for (const z of map.zips ?? []) {
+      const a = new THREE.Vector3(z.a.x, z.a.y, z.a.z), b = new THREE.Vector3(z.b.x, z.b.y, z.b.z);
+      const len = a.distanceTo(b);
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 6), cableMat);
+      cable.position.copy(a).add(b).multiplyScalar(0.5);
+      cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      this.root.add(cable);
+      for (const end of [a, b]) {
+        const anchor = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), anchorMat);
+        anchor.position.copy(end);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.1, 8), cableMat);
+        post.position.copy(end).setY(end.y - 1.55);
+        this.root.add(anchor, post);
+      }
+    }
+  }
 
   /** Launch pads: a metal ring, a glowing disc and chevrons that rise toward the landing spot. No lights, so it stays cheap on phones. */
   private padFx: THREE.Object3D[] = [];

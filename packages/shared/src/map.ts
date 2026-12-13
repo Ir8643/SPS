@@ -24,11 +24,16 @@ export interface GameMap {
   props?: Prop[];
   /** Ground hazards. */
   zones?: Zone[];
+  /** Ziplines: jump into the cable to ride it. */
+  zips?: Zip[];
   /** Launch pads: step on one to be thrown to its landing spot. */
   pads?: Pad[];
   /** Credit line shown in the lobby for maps built from premade kits. */
   credit?: string;
 }
+
+/** A zipline cable between two points (the cable itself, not the rider's feet). */
+export interface Zip { a: Vec3; b: Vec3 }
 
 /** A launch pad on the ground at `at` that throws the player in an arc to `to`. */
 export interface Pad {
@@ -429,6 +434,11 @@ const rooftops = propMap({
     pad({ x: 6, y: 0, z: -17 }, { x: 16, y: 5, z: -16 }),
     pad({ x: 6, y: 0, z: 17 }, { x: 14, y: 5, z: 14 }),
     pad({ x: -6, y: 0, z: 17 }, { x: -16, y: 5, z: 16 }),
+  ],
+  zips: [
+    // Down each side, corner roof to corner roof, over the low blocks.
+    { a: { x: -15, y: 8.1, z: -11 }, b: { x: -15, y: 8.1, z: 11 } },
+    { a: { x: 15, y: 8.1, z: -11 }, b: { x: 15, y: 8.1, z: 11 } },
   ],
   zones: [
     // Live wires spilling from a broken AC unit on each side roof.

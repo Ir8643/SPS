@@ -37,6 +37,9 @@ export const MOVE = {
   doubleTapWindow: 0.3,
 } as const;
 
+/** Ziplines: riding speed, how far below the cable your feet hang, and how close your hands must pass to grab it. */
+export const ZIP = { speed: 13, hang: 1.95, reach: 0.85, cooldown: 0.6 } as const;
+
 export const PLAYER = {
   radius: 0.35,
   height: 1.8,
