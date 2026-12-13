@@ -32,6 +32,8 @@ export interface GameMap {
   credit?: string;
   /** Parkour course: the start spot, then checkpoint ring centres in order; the last one is the finish. */
   course?: Vec3[];
+  /** A how-to line for each ring (index 0 is ring 1), shown while it is next. */
+  courseHints?: string[];
 }
 
 /** Checkpoint rings: how close counts as through. */
@@ -476,6 +478,17 @@ const rooftops = propMap({
     { x: 15, y: 7.15, z: 0 },
     { x: 15, y: 6.2, z: -13 },
   ],
+  courseHints: [
+    "Run onto the green launch pad.",
+    "The pad throws you onto the roof. Just land: you can't steer mid-arc.",
+    "Jump into the cable to ride the zipline.",
+    "Ride to the end of the line, or jump to let go early.",
+    "Climb the crates and AC units: jump into a ledge to mantle up.",
+    "Sprint (Shift), then crouch (C) to slide. Jump out of a slide to keep your speed.",
+    "Double-tap sprint for a faster tactical sprint.",
+    "Jump into the cable again.",
+    "Last ring! Press R any time to restart and beat your time.",
+  ],
   zones: [
     // Live wires spilling from a broken AC unit on each side roof.
     { kind: "shock", min: { x: -23, z: -1 }, max: { x: -21.4, z: 1 }, dps: 60, y: 4 },
@@ -547,6 +560,17 @@ const highwire = propMap({
     { x: 17, y: 8.2, z: -14 },
     { x: -6.4, y: 9.1, z: 4.8 },
     { x: -17, y: 8.2, z: 14 },
+  ],
+  courseHints: [
+    "Run onto the green launch pad.",
+    "Land on the tower roof.",
+    "Jump into the cable at the roof's edge to ride the zipline.",
+    "Drop onto the far tower when the line ends.",
+    "Climb the crates onto the container: jump into a ledge to mantle.",
+    "Back down and onto the other launch pad.",
+    "Land on the tower.",
+    "Jump into the second cable.",
+    "Last ring! Press R any time to restart.",
   ],
   spawns: [
     [{ x: -6, y: 0, z: -27 }, { x: 0, y: 0, z: -27 }, { x: 6, y: 0, z: -27 }, { x: -14, y: 0, z: -26 }, { x: 14, y: 0, z: -26 }, { x: 0, y: 0, z: -21 }],
@@ -622,6 +646,15 @@ const depot = propMap({
     { x: 0, y: 6.0, z: 6 },
     { x: 5.5, y: 4.4, z: 3.5 },
     { x: -12, y: 2.1, z: -8 },
+  ],
+  courseHints: [
+    "Run onto the green launch pad.",
+    "Land on the signal tower.",
+    "Jump into the cable to ride over the footbridge.",
+    "Drop onto the far signal tower.",
+    "Climb the crate and stair tower onto the footbridge.",
+    "Hop down onto the train roof.",
+    "Finish on the station platform. Press R to run it again.",
   ],
   spawns: [
     [{ x: -6, y: 0, z: -25 }, { x: 0, y: 0, z: -25 }, { x: 6, y: 0, z: -25 }, { x: -14, y: 0, z: -25 }, { x: 14, y: 0, z: -25 }, { x: -9, y: 0, z: -22 }],

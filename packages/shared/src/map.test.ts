@@ -150,3 +150,12 @@ describe("depot", () => {
     expect(climb(Math.PI, 4.8)).toBeCloseTo(4.8, 1); // north onto the bridge
   });
 });
+
+describe("course hints", () => {
+  it("each course with hints has one per ring", () => {
+    for (const id of MAP_IDS) {
+      const m = MAPS[id];
+      if (m.courseHints) expect(m.courseHints.length).toBe(m.course!.length - 1);
+    }
+  });
+});

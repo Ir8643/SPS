@@ -49,7 +49,7 @@ export class Course {
   private ghostPath: Float32Array | null;
   private ghost: THREE.Mesh;
 
-  constructor(private readonly map: MapId, private readonly points: Vec3[]) {
+  constructor(private readonly map: MapId, private readonly points: Vec3[], private readonly hints: string[] = []) {
     const rings = points.length - 1;
     this.mesh = new THREE.InstancedMesh(new THREE.TorusGeometry(RING.r * 0.72, 0.11, 8, 28), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false }), rings);
     for (let i = 1; i <= rings; i++) {
@@ -88,6 +88,8 @@ export class Course {
 
   get rings() { return this.points.length - 1; }
   get nextRing(): Vec3 | null { return this.points[this.next] ?? null; }
+  /** How-to line for the next ring, if the course has one. */
+  get hint(): string | null { return this.finished === null ? this.hints[this.next - 1] ?? null : null; }
   get start() { return this.points[0]!; }
   get best() { return bestTime(this.map); }
   /** Yaw that faces the first ring from the start. */
