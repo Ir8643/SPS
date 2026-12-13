@@ -592,12 +592,18 @@ export class Match extends DurableObject<Env> {
     const canMove = p.alive && !frozen;
     const mods = this.modsOf(p);
     const stunned = p.stunUntil > this.now;
+    const grapple = p.tactical === "grapple" && canMove && p.tacticalN > 0 && input.tactical && !p.prevTactical;
+    const hadHook = !!p.move.hook;
     p.move = stepMovement(p.move, input, TICK_SECONDS, {
+      grapple,
       boxes: this.map.boxes, pads: this.map.pads, zips: this.map.zips, speedMult: w.moveMult * mods.speedMult * (stunned ? STUN_SLOW : 1) * (this.mode === "infected" && p.team === 1 ? 1.08 : 1) * (this.isJugg(p) ? JUGG.speed : 1), ads: p.weapon.ads > 0.5, canMove,
     });
     if (canMove) {
       if (input.lethal && !p.prevLethal && p.lethalN > 0) { p.lethalN--; this.throwGear(p, input, p.lethal); }
-      if (input.tactical && !p.prevTactical && p.tacticalN > 0) { p.tacticalN--; this.throwGear(p, input, p.tactical); }
+      if (p.tactical === "grapple") {
+        // Only a hook that bites uses a charge.
+        if (grapple && !hadHook && p.move.hook) { p.tacticalN--; this.events.push({ e: "hook", by: p.id, at: { ...p.move.hook } }); }
+      } else if (input.tactical && !p.prevTactical && p.tacticalN > 0) { p.tacticalN--; this.throwGear(p, input, p.tactical); }
     }
     p.prevLethal = input.lethal;
     p.prevTactical = input.tactical;

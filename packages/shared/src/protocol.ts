@@ -111,6 +111,8 @@ export type GameEvent =
   | { e: "mark"; by: string; team: number; at: Vec3; enemy: boolean }
   /** A quick-chat line (index into QUICK_CHAT). Team-only in team modes. */
   | { e: "say"; by: string; team: number; line: number }
+  /** A grapple hook bit at a point; the rope shows until the player arrives or lets go. */
+  | { e: "hook"; by: string; at: Vec3 }
   /** A spray tag: the player's calling card emblem on a surface. */
   | { e: "spray"; by: string; at: Vec3; n: Vec3; card: string };
 

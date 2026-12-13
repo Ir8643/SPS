@@ -104,6 +104,8 @@ export class Sfx {
     this.burst(220, 0.9, 0.5, 0.35 * near * near);
     this.burst(60, 0.5, 3.2, 0.3 * near, 0, 0.25);
   }
+  /** Grapple: a sharp "thwip" and the line paying out. */
+  hook(vol = 1) { this.tone(1800, 0.08, 0.12 * vol, "square", 0, 600); this.burst(2400, 1.2, 0.25, 0.18 * vol); }
   mantle() { this.burst(600, 0.8, 0.12, 0.2); this.burst(250, 1, 0.08, 0.18); }
   /** Looping background bed for a map: wind, distant city or machine hum. Returns a stop function. */
   ambience(kind: "wind" | "city" | "hum" | "rain"): () => void {
