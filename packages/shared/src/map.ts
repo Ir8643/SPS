@@ -27,7 +27,7 @@ export interface GameMap {
   credit?: string;
 }
 
-export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard";
+export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard" | "foundry";
 
 const b = (x: number, z: number, w: number, d: number, h: number, y = 0, kind: Box["kind"] = "cover", color?: number): Box => ({
   min: { x: x - w / 2, y, z: z - d / 2 },
@@ -296,5 +296,54 @@ const scrapyard = propMap({
   ]),
 ]);
 
-export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard };
+const C_RUST = 0x7a4a32, C_STEEL = 0x6c7680, C_HOT = 0x3a2a24;
+
+/** Foundry: a steel mill at dusk. Catwalks over three lanes, furnaces with molten spill, a conveyor through mid. */
+const foundry: GameMap = {
+  id: "foundry", name: "Foundry", half: 26, sky: 0x3b2e2a, ground: 0x5a544f,
+  boxes: [
+    ...perimeter(26, 7, C_HOT),
+    ...mirrored([
+      // Lane walls with doorways.
+      b(-9, -15, 1, 6, 3.2, 0, "wall", C_STEEL),
+      b(-9, -5, 1, 6, 3.2, 0, "wall", C_STEEL),
+      b(9, -15, 1, 6, 3.2, 0, "wall", C_STEEL),
+      b(9, -5, 1, 6, 3.2, 0, "wall", C_STEEL),
+      // Left catwalk with crate steps up to it.
+      b(-19, -9, 4, 12, 0.3, 2.4, "platform", C_STEEL),
+      b(-19, -18.2, 2.2, 2.2, 1.2, 0, "crate", C_WOOD),
+      b(-19, -16.2, 2.2, 1.8, 2.7, 0, "crate", C_WOOD),
+      b(-17.4, -9, 0.2, 6, 1.1, 2.7, "cover", C_RUST),
+      // Furnace on the right, with ingot crates in front.
+      b(17.5, -9, 6, 6, 5, 0, "wall", C_HOT),
+      b(13.2, -13.5, 1.4, 1.4, 1.2, 0, "crate", C_RUST),
+      b(13.2, -4.5, 1.4, 1.4, 1.2, 0, "crate", C_RUST),
+      // Mid lane cover.
+      b(0, -10, 4, 1, 1.15, 0, "cover", C_CONCRETE),
+      b(-4.5, -15, 1.3, 1.3, 1.3, 0, "crate", C_WOOD),
+      b(4, -6, 1.3, 1.3, 1.3, 0, "crate", C_WOOD),
+      b(4, -6, 1.3, 1.3, 1.3, 1.3, "crate", C_WOOD),
+      // Support pillars.
+      b(-6, -3, 1, 1, 7, 0, "wall", C_STEEL),
+      // Spawn cover.
+      b(0, -20.5, 7, 1, 1.2, 0, "cover", C_CONCRETE),
+      b(-14, -22, 1.4, 1.4, 1.4, 0, "crate", C_WOOD),
+      b(14, -22, 3, 1.2, 1.1, 0, "cover", C_STEEL),
+    ]),
+    // Conveyor through mid: low enough to vault, with a hopper in the middle.
+    b(-6, 0, 8, 1.6, 0.9, 0, "platform", C_RUST),
+    b(6, 0, 8, 1.6, 0.9, 0, "platform", C_RUST),
+    b(0, 0, 2.4, 2.4, 2.6, 0, "container", C_STEEL),
+  ],
+  zones: [
+    { kind: "fire", min: { x: 14, z: -10.5 }, max: { x: 14.6, z: -7.5 }, dps: 60 },
+    { kind: "fire", min: { x: -14.6, z: 7.5 }, max: { x: -14, z: 10.5 }, dps: 60 },
+  ],
+  spawns: [
+    [{ x: -5, y: 0, z: -23.5 }, { x: 0, y: 0, z: -23.5 }, { x: 5, y: 0, z: -23.5 }, { x: -20, y: 0, z: -23 }, { x: 20, y: 0, z: -23 }, { x: 0, y: 0, z: -18 }],
+    [{ x: 5, y: 0, z: 23.5 }, { x: 0, y: 0, z: 23.5 }, { x: -5, y: 0, z: 23.5 }, { x: 20, y: 0, z: 23 }, { x: -20, y: 0, z: 23 }, { x: 0, y: 0, z: 18 }],
+  ],
+};
+
+export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard, foundry };
 export const MAP_IDS = Object.keys(MAPS) as MapId[];

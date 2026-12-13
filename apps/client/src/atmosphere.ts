@@ -22,6 +22,7 @@ export const ATMO: Record<MapId, Atmo> = {
   ridge: { top: 0x37528f, horizon: 0xf2a56c, sun: 0xffb27a, sunIntensity: 2.3, sunDir: [40, 16, -14], hemi: 1.25, fogNear: 40, skyline: "hills", particles: "motes", ambience: "wind" },
   outpost: { top: 0x8299a8, horizon: 0xddd5c3, sun: 0xfff0d8, sunIntensity: 1.9, sunDir: [-14, 38, -22], hemi: 1.5, fogNear: 30, skyline: "hills", particles: "dust", ambience: "wind" },
   downtown: { top: 0x5e9ce6, horizon: 0xe5edf5, sun: 0xfff4e0, sunIntensity: 2.4, sunDir: [24, 42, 16], hemi: 1.4, fogNear: 45, skyline: "city", particles: null, ambience: "city" },
+  foundry: { top: 0x1f1a2e, horizon: 0xc0603a, sun: 0xffa060, sunIntensity: 1.9, sunDir: [-26, 20, -16], hemi: 1.6, fogNear: 28, skyline: "industrial", particles: "embers", ambience: "hum" },
   scrapyard: { top: 0x74859e, horizon: 0xf0c78e, sun: 0xffc58a, sunIntensity: 2.2, sunDir: [-30, 22, 18], hemi: 1.3, fogNear: 32, skyline: "hills", particles: "embers", ambience: "wind" },
 };
 
