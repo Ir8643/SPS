@@ -14,7 +14,7 @@ describe("maps", () => {
       }
     });
   }
-  it("has ten maps", () => expect(MAP_IDS.length).toBe(10));
+  it("has eleven maps", () => expect(MAP_IDS.length).toBe(11));
 });
 
 describe("rooftops", () => {
@@ -148,6 +148,32 @@ describe("depot", () => {
     expect(climb(Math.PI, 1.6)).toBeCloseTo(1.6, 1); // north onto the crate
     expect(climb(-Math.PI / 2, 3.2)).toBeCloseTo(3.2, 1); // east onto the stair tower
     expect(climb(Math.PI, 4.8)).toBeCloseTo(4.8, 1); // north onto the bridge
+  });
+});
+
+describe("reactor", () => {
+  it("the crate and steel step lead up onto the catwalk", async () => {
+    const { TICK_SECONDS, emptyInput, newMoveState, stepMovement } = await import("./index.ts");
+    const ctx = { boxes: MAPS.reactor.boxes, speedMult: 1, ads: false, canMove: true };
+    let s = newMoveState({ x: 5.5, y: 0, z: -15 });
+    const climb = (top: number) => {
+      for (let i = 0; i < 240 && !(s.grounded && s.mantle < 0 && Math.abs(s.pos.y - top) < 0.05); i++) {
+        s = stepMovement(s, { ...emptyInput(i), forward: 1, jump: i % 20 === 0, yaw: Math.PI }, TICK_SECONDS, ctx);
+      }
+      return s.pos.y;
+    };
+    expect(climb(1.5)).toBeCloseTo(1.5, 1);
+    expect(climb(2.9)).toBeCloseTo(2.9, 1);
+    expect(climb(4.3)).toBeCloseTo(4.3, 1);
+  });
+
+  it("the pad lands on the core roof", async () => {
+    const { TICK_SECONDS, emptyInput, newMoveState, stepMovement } = await import("./index.ts");
+    const map = MAPS.reactor;
+    const ctx = { boxes: map.boxes, pads: map.pads, speedMult: 1, ads: false, canMove: true };
+    let s = newMoveState({ x: 0, y: 0, z: -8 });
+    for (let i = 0; i < 300; i++) s = stepMovement(s, { ...emptyInput(i), forward: i < 20 ? 1 : 0, yaw: Math.PI }, TICK_SECONDS, ctx);
+    expect(s.pos.y).toBeCloseTo(3.5, 1);
   });
 });
 
