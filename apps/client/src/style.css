@@ -309,3 +309,7 @@ body.cb #dmgnums .mark.enemy { color: #ffc35c; }
 #quickchat kbd { font: 700 11px/1 inherit; background: #1e293b; border: 1px solid #475569; border-radius: 4px; padding: 3px 5px; color: #fbbf24; }
 body.touch #quickchat kbd { display: none; }
 @media (max-height: 460px) { #quickchat { gap: 0; padding: 6px; } #quickchat button { font-size: 12px; padding: 3px 6px; } }
+
+/* Overdrive: a warm pulse round the screen edge */
+#hud.overdrive::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px rgba(255, 140, 30, 0.45); animation: odpulse 1.2s ease-in-out infinite; }
+@keyframes odpulse { 50% { box-shadow: inset 0 0 60px rgba(255, 170, 60, 0.25); } }

@@ -2,7 +2,7 @@
 export type Line =
   | "start" | "lead" | "lost" | "double" | "triple" | "multi" | "streak3" | "streak5" | "streak7"
   | "headshot" | "lastkill" | "win" | "lose" | "draw" | "revenge" | "firstblood"
-  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost";
+  | "pulseFriendly" | "pulseEnemy" | "mortarFriendly" | "mortarEnemy" | "overdriveFriendly" | "overdriveEnemy" | "zoneMoved" | "zoneOurs" | "zoneLost";
 
 const TEXT: Record<Line, string[]> = {
   start: ["Lock and load.", "Match live. Move up."],
@@ -25,6 +25,8 @@ const TEXT: Record<Line, string[]> = {
   pulseEnemy: ["Enemy scan. They can see us."],
   mortarFriendly: ["Mortars inbound on hostiles."],
   mortarEnemy: ["Incoming mortars! Get clear!"],
+  overdriveFriendly: ["Overdrive engaged. Go."],
+  overdriveEnemy: ["Enemy in overdrive. Careful."],
   zoneMoved: ["Zone is moving. Reposition."],
   zoneOurs: ["Zone secured."],
   zoneLost: ["They have the zone. Take it back."],

@@ -30,6 +30,7 @@ export interface Player {
   lethalN: number;
   tacticalN: number;
   stunUntil: number;
+  overdriveUntil?: number;
   lastShotAt: number;
   /** When this player last pinged, to rate-limit marks. */
   lastMarkAt: number;
