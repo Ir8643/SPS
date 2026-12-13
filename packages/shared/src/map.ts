@@ -63,7 +63,7 @@ export function pad(at: Vec3, to: Vec3, lift = 1.6, r = 0.9): Pad {
   return { at, to, r, boost: { x: (to.x - at.x) / t, y: vy, z: (to.z - at.z) / t } };
 }
 
-export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard" | "foundry" | "rooftops" | "highwire";
+export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard" | "foundry" | "rooftops" | "highwire" | "depot";
 
 const b = (x: number, z: number, w: number, d: number, h: number, y = 0, kind: Box["kind"] = "cover", color?: number): Box => ({
   min: { x: x - w / 2, y, z: z - d / 2 },
@@ -567,5 +567,77 @@ const highwire = propMap({
   ]),
 ]);
 
-export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard, foundry, rooftops, highwire };
+/** Depot: a rail yard. Two parked trains split the middle, a footbridge crosses over them, and a zipline runs corner to corner. */
+const C_TRAIN = [0x3a6ea8, 0xa8473a, 0x4f7a3a, 0xc77b30] as const;
+const depot = propMap({
+  id: "depot", name: "Depot", half: 28, sky: 0xd8c7ad, ground: 0x6a645a, credit: TOON,
+  boxes: [
+    ...perimeter(28, 7, C_DARK),
+    ...mirrored([
+      // Train cars on the near track, with gaps to slip through.
+      b(-16.5, -3.5, 9, 2.8, 3.2, 0, "container", C_TRAIN[0]),
+      b(-5.5, -3.5, 9, 2.8, 3.2, 0, "container", C_TRAIN[1]),
+      b(5.5, -3.5, 9, 2.8, 3.2, 0, "container", C_TRAIN[2]),
+      b(16.5, -3.5, 9, 2.8, 3.2, 0, "container", C_TRAIN[3]),
+      // Crate steps onto a car roof.
+      b(-8, -5.7, 1.6, 1.6, 1.6, 0, "crate", C_WOOD),
+      // Station platform beside the track.
+      b(-12, -8, 12, 2.2, 0.9, 0, "platform", C_TILE),
+      // Footbridge stair tower and its crate step.
+      b(0, -10.5, 3, 3, 3.2, 0, "wall", C_STEEL),
+      b(-2.3, -10.5, 1.6, 3, 1.6, 0, "crate", C_WOOD),
+      // Signal tower (roof 5 m) and a low shed (roof 2.4 m) with a step.
+      b(-21, -13, 5, 5, 5, 0, "wall", C_STEEL),
+      b(-21, -10.4, 5, 0.3, 1, 5, "cover", C_DARK),
+      b(21, -13, 5, 5, 2.4, 0, "wall", C_BRICK2),
+      b(17.9, -12, 1.2, 1.2, 1.2, 0, "crate", C_WOOD),
+      // Ground cover.
+      b(-12, -17, 1, 5, 2.2, 0, "wall", C_CONCRETE),
+      b(9, -15, 1.3, 1.3, 1.3, 0, "crate", C_WOOD),
+      b(9, -15, 1.3, 1.3, 1.3, 1.3, "crate", C_WOOD),
+      b(-4, -15, 3, 1, 1.15, 0, "cover", C_CONCRETE),
+      b(14, -7.8, 3, 1, 1.15, 0, "cover", C_CONCRETE),
+      // Spawn cover.
+      b(0, -22, 6, 1, 1.2, 0, "cover", C_CONCRETE),
+    ]),
+    // The footbridge over both tracks.
+    b(0, 0, 3, 18, 0.3, 4.5, "platform", C_STEEL),
+  ],
+  pads: [
+    // Up onto each signal tower.
+    pad({ x: -14, y: 0, z: -19 }, { x: -20, y: 5, z: -14 }),
+    pad({ x: 14, y: 0, z: 19 }, { x: 20, y: 5, z: 14 }),
+  ],
+  zips: [
+    // Signal tower to signal tower, high over the footbridge.
+    { a: { x: -20, y: 8.1, z: -12 }, b: { x: 20, y: 8.1, z: 12 } },
+  ],
+  // Pad up, zip over the bridge, climb onto the bridge, hop onto a train, finish on the platform.
+  course: [
+    { x: 0, y: 0, z: -25 },
+    { x: -14, y: 3.2, z: -19 },
+    { x: -20, y: 6.2, z: -13.5 },
+    { x: 0, y: 7.15, z: 0 },
+    { x: 20, y: 6.2, z: 13.5 },
+    { x: 0, y: 6.0, z: 6 },
+    { x: 5.5, y: 4.4, z: 3.5 },
+    { x: -12, y: 2.1, z: -8 },
+  ],
+  spawns: [
+    [{ x: -6, y: 0, z: -25 }, { x: 0, y: 0, z: -25 }, { x: 6, y: 0, z: -25 }, { x: -14, y: 0, z: -25 }, { x: 14, y: 0, z: -25 }, { x: -9, y: 0, z: -22 }],
+    [{ x: 6, y: 0, z: 25 }, { x: 0, y: 0, z: 25 }, { x: -6, y: 0, z: 25 }, { x: 14, y: 0, z: 25 }, { x: -14, y: 0, z: 25 }, { x: 9, y: 0, z: 22 }],
+  ],
+}, [
+  ...mirrorProps([
+    { id: "props:StreetLight", x: -25, z: -21 },
+    { id: "props:StreetLight", x: 6, z: -9.6 },
+    { id: "props:ExplodingBarrel", x: -14, z: -11 },
+    { id: "props:ExplodingBarrel", x: 12.5, z: -10 },
+    { id: "props:TrafficCone", x: -1.5, z: -7 },
+    { id: "props:Pallet", x: 4, z: -19 },
+    { id: "props:Debris_Tires", x: 24, z: -24 },
+  ]),
+]);
+
+export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard, foundry, rooftops, highwire, depot };
 export const MAP_IDS = Object.keys(MAPS) as MapId[];
