@@ -102,3 +102,34 @@ describe("every zipline", () => {
     }
   }
 });
+
+describe("parkour course", () => {
+  it("has a start and rings in open air inside the map, and zip rings sit under a cable", async () => {
+    const { MAPS, MAP_IDS, ZIP, PLAYER, inRing, collidesAny, playerAabb } = await import("./index.ts");
+    const withCourse = MAP_IDS.filter((id) => MAPS[id].course);
+    expect(withCourse.length).toBeGreaterThan(0);
+    for (const id of withCourse) {
+      const map = MAPS[id];
+      const [start, ...rings] = map.course!;
+      expect(rings.length).toBeGreaterThanOrEqual(5);
+      expect(collidesAny(playerAabb(start!, PLAYER.radius, PLAYER.height), map.boxes)).toBe(false);
+      for (const r of rings) {
+        expect(Math.abs(r.x) < map.half && Math.abs(r.z) < map.half).toBe(true);
+        // A player standing or hanging at the ring's height fits there.
+        expect(collidesAny(playerAabb({ x: r.x, y: r.y - 1, z: r.z }, PLAYER.radius, PLAYER.height), map.boxes)).toBe(false);
+        expect(inRing({ x: r.x, y: r.y - 1, z: r.z }, r)).toBe(true);
+        // High rings away from roofs must be on a zipline.
+        const onRoof = map.boxes.some((b) => b.max.y > 5 && Math.abs(b.max.y - (r.y - 1.2)) < 0.3 && r.x >= b.min.x && r.x <= b.max.x && r.z >= b.min.z && r.z <= b.max.z);
+        if (r.y > 6 && !onRoof) {
+          const near = (map.zips ?? []).some((z) => {
+            const dx = z.b.x - z.a.x, dz = z.b.z - z.a.z;
+            const t = ((r.x - z.a.x) * dx + (r.z - z.a.z) * dz) / (dx * dx + dz * dz);
+            const px = z.a.x + dx * t, pz = z.a.z + dz * t, py = z.a.y + (z.b.y - z.a.y) * t - ZIP.hang;
+            return t > 0 && t < 1 && Math.hypot(px - r.x, pz - r.z) < 0.5 && Math.abs(py + 1 - r.y) < 1;
+          });
+          expect(near).toBe(true);
+        }
+      }
+    }
+  });
+});

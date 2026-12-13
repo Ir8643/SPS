@@ -17,6 +17,7 @@ import { applyAtmosphere, ATMO, type Particles, type Rain } from "./atmosphere.t
 import { loadAssets } from "./assets.ts";
 import { WorldFx } from "./worldfx.ts";
 import { Sprays } from "./sprays.ts";
+import { Course, fmtTime } from "./course.ts";
 import { Radar } from "./radar.ts";
 import { announcer } from "./announcer.ts";
 import { emptyMatchStats, type MatchStats } from "./profile.ts";
@@ -173,7 +174,8 @@ export class Game {
   ) {
     this.map = MAPS[mapId];
     // One Shot has no gear or streaks: hide their HUD.
-    document.body.classList.toggle("oneshot", mode === "oneshot");
+    document.body.classList.toggle("nogear", mode === "oneshot" || mode === "parkour");
+    if (mode === "parkour" && this.map.course) this.course = new Course(this.map.id, this.map.course);
     this.limits = modeLimits(mode);
     this.hud.scoreLimit = this.limits.scoreLimit;
     this.mods = perkMods(validPerks(settings.perks));
@@ -200,6 +202,7 @@ export class Game {
     this.worldFx = new WorldFx(this.map, () => this.teamOf(this.myId), this.quality.lights > 0);
     this.scene.add(this.worldFx.root);
     this.scene.add(this.sprays.root);
+    if (this.course) this.scene.add(this.course.root);
     void loadAssets().then(() => {
       if (!this.running) return;
       const props = buildProps(this.map);
@@ -471,6 +474,7 @@ export class Game {
     input.crouch = this.settings.toggleCrouch ? this.crouchToggled : kb.held("crouch", k);
     input.fire = this.mouse.left;
     input.ads = this.settings.toggleAds ? this.adsToggled : this.mouse.right;
+    if (this.course && this.reloadPressed) this.restartRun();
     input.reload = this.reloadPressed;
     input.melee = this.meleePressed;
     input.slot = this.wantSlot;
@@ -800,6 +804,35 @@ export class Game {
   private lastPing = -9;
 
   /** Ping what is under the crosshair: an enemy in sight if there is one, otherwise the spot you are looking at. */
+  private course: Course | null = null;
+  /** Parkour: back to the start with a fresh clock. */
+  private restartRun() {
+    if (!this.course || this.phase !== "playing") return;
+    this.conn.send({ t: "restart" });
+    this.course.reset();
+    this.yaw = this.course.startYaw;
+    this.pitch = 0;
+  }
+  private updateCourse(dt: number) {
+    const c = this.course;
+    if (!c) return;
+    const now = performance.now();
+    if (this.phase === "playing" && this.alive) {
+      const prevBest = c.best;
+      const r = c.update(this.move.pos, now, dt);
+      if (r === "ring") this.sfx.countdown(false);
+      if (r === "finish" && c.finished !== null) {
+        const best = c.isBest(prevBest);
+        this.hud.medal(best ? "New best!" : "Course complete", `${fmtTime(c.finished)}${!best && prevBest ? ` · best ${fmtTime(prevBest)}` : ""}`);
+        this.sfx.streak(true);
+        if (best) announcer.say("lead");
+        this.conn.send({ t: "trial", ms: Math.round(c.finished) });
+      }
+    }
+    const pb = c.best;
+    const status = c.finished !== null ? `<span style="color:#4ade80">FINISHED</span> &middot; R to run again` : `Ring ${Math.min(c.next, c.rings)}/${c.rings}`;
+    this.hud.zone(`<b>PARKOUR</b> ${fmtTime(c.elapsed(now))} &middot; ${status}${pb ? ` &middot; Best ${fmtTime(pb)}` : ""}`, c.finished !== null ? "ally" : "");
+  }
   private sprays = new Sprays();
   private lastSpray = -99;
   /** Tag the wall you're looking at with your calling card emblem. */
@@ -1114,6 +1147,7 @@ export class Game {
     }
     this.worldFx.update(this.world, dt);
     this.sprays.update(dt);
+    this.updateCourse(dt);
     this.updateDamageNumbers(dt);
     this.updateMarks(dt);
     this.tips.update(dt, this.phase === "playing" && this.alive && !this.killcam);
@@ -1169,8 +1203,8 @@ export class Game {
       const state = zone.owner === 2 ? "Contested" : zone.owner === -1 ? "Neutral" : zone.owner === myTeam ? "Held by your team" : "Enemy holds it";
       const m = Math.floor(zone.next / 60), sec = Math.floor(zone.next % 60);
       this.hud.zone(`<b>HOTZONE</b> ${state}${inZone ? " &middot; <span style=\"color:#facc15\">YOU'RE IN</span>" : ""} &middot; moves in ${m}:${String(sec).padStart(2, "0")}`, zone.owner === -1 ? "" : zone.owner === 2 ? "contested" : zone.owner === myTeam ? "ally" : "enemy");
-    } else this.hud.zone("", "");
-    const next = this.mode === "oneshot" ? null : nextStreak(this.streak);
+    } else if (!this.course) this.hud.zone("", "");
+    const next = this.mode === "oneshot" || this.mode === "parkour" ? null : nextStreak(this.streak);
     this.hud.streak(next ? `${next.name} ${this.streak}/${next.kills}` : "");
     this.nameplates();
     this.trackScore();
@@ -1331,6 +1365,7 @@ export class Game {
     this.running = false;
     this.tips.dispose();
     this.sprays.dispose();
+    this.course?.dispose();
     for (const n of this.dmgNums) n.el.remove();
     this.dmgNums = [];
     cancelAnimationFrame(this.raf);

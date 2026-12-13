@@ -323,7 +323,7 @@ body.touch #quickchat kbd { display: none; }
 
 /* Hardcore: no radar, health bar or ammo count. Kill feed and hitmarkers stay. */
 body.hardcore #vitals, body.hardcore #ammo, body.hardcore #radar { display: none !important; }
-body.oneshot #gear { display: none !important; }
+body.nogear #gear { display: none !important; }
 
 /* Elimination: who is still standing on each side. */
 #score .pips { display: inline-flex; gap: 3px; align-items: center; margin: 0 6px; }

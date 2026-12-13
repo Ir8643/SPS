@@ -1,4 +1,4 @@
-export type ModeId = "tdm" | "ffa" | "range" | "harvest" | "hotzone" | "gungame" | "teamgungame" | "slipstream" | "infected" | "elimination" | "oneshot";
+export type ModeId = "tdm" | "ffa" | "range" | "harvest" | "hotzone" | "gungame" | "teamgungame" | "slipstream" | "infected" | "elimination" | "oneshot" | "parkour";
 
 export interface ModeInfo {
   id: ModeId;
@@ -20,6 +20,7 @@ export const MODES: Record<ModeId, ModeInfo> = {
   infected: { id: "infected", name: "Infected", teams: true, scoreLimit: 0, timeLimit: 240, blurb: "One player starts infected: fast, knife only. Everyone they kill joins them. Survive to the end to win." },
   elimination: { id: "elimination", name: "Elimination", teams: true, scoreLimit: 4, timeLimit: 900, blurb: "No respawns. Wipe the other team to win the round. First to 4 rounds. The dead spectate their team." },
   oneshot: { id: "oneshot", name: "One Shot", teams: false, scoreLimit: 0, timeLimit: 480, blurb: "Everyone gets a Warden .357 with one round and a knife. Every hit kills. A kill earns a round. Three lives: last one standing wins." },
+  parkour: { id: "parkour", name: "Parkour", teams: false, scoreLimit: 0, timeLimit: 1800, blurb: "Race the checkpoint rings: pads, ziplines and mantles. Beat your best time. No damage, no bots. R restarts the run." },
   slipstream: { id: "slipstream", name: "Slipstream", teams: true, scoreLimit: 60, timeLimit: 480, blurb: "TDM where kills while sliding, in the air or after a mantle count double. First to 60." },
 };
 /** Lobby option: shorter or longer matches. Scales the time limit and, where it makes sense, the score limit. */
@@ -31,13 +32,13 @@ export const MATCH_LENGTHS: Record<MatchLength, { name: string; mult: number }> 
 };
 export const MATCH_LENGTH_IDS = Object.keys(MATCH_LENGTHS) as MatchLength[];
 /** Modes whose score limit is not a target to scale: ladders, practice and last-one-standing modes. */
-const FIXED_SCORE: readonly ModeId[] = ["gungame", "teamgungame", "range", "infected", "oneshot"];
+const FIXED_SCORE: readonly ModeId[] = ["gungame", "teamgungame", "range", "infected", "oneshot", "parkour"];
 
 /** Score and time limits for a mode at a match length. Time is rounded to 30 s. */
 export function modeLimits(mode: ModeId, length: MatchLength = "normal"): { scoreLimit: number; timeLimit: number } {
   const info = MODES[mode];
   const k = MATCH_LENGTHS[length]?.mult ?? 1;
-  if (k === 1 || mode === "range") return { scoreLimit: info.scoreLimit, timeLimit: info.timeLimit };
+  if (k === 1 || mode === "range" || mode === "parkour") return { scoreLimit: info.scoreLimit, timeLimit: info.timeLimit };
   return {
     scoreLimit: FIXED_SCORE.includes(mode) ? info.scoreLimit : Math.max(1, Math.round(info.scoreLimit * k)),
     timeLimit: Math.max(60, Math.round((info.timeLimit * k) / 30) * 30),
