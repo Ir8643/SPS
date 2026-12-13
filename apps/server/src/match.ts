@@ -1391,6 +1391,7 @@ export class Match extends DurableObject<Env> {
       // The Juggernaut is always on everyone's radar.
       loud: (this.now - p.lastShotAt < 1.6 && !p.mods.ghost) || this.isJugg(p),
       zip: p.move.zip >= 0,
+      quiet: p.mods.ghost,
     }));
     const events = this.events;
     this.events = [];

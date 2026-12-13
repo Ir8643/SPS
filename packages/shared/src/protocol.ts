@@ -94,6 +94,8 @@ export interface NetPlayer {
   ping: number;
   /** Fired recently and not hidden by Ghostline: shows on enemy radar. */
   loud: boolean;
+  /** Ghostline: footsteps make no sound. */
+  quiet?: boolean;
   /** Riding a zipline. */
   zip?: boolean;
 }

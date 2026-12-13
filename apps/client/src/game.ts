@@ -1366,6 +1366,7 @@ export class Game {
       this.hud.zone(`<b>STRONGHOLDS</b> ${chips} &middot; +${mine}/s vs +${theirs}/s`, "");
     } else if (!this.course) this.hud.zone("", "");
     this.updateUsePrompt();
+    this.ownFootsteps(dt);
     const next = this.mode === "oneshot" || this.mode === "parkour" ? null : nextStreak(this.streak);
     this.hud.streak(next ? `${next.name} ${this.streak}/${next.kills}` : "");
     this.nameplates();
@@ -1551,8 +1552,41 @@ export class Game {
         yaw: angleLerp(pa.yaw, pb.yaw, t), pitch: pa.pitch + (pb.pitch - pa.pitch) * t,
         crouch: pb.crouch, slide: pb.slide, alive: pa.alive && pb.alive, weapon: pb.weapon, zip: pb.zip,
       });
+      if (!includeSelf) this.footsteps(pa.id, av.root.position, pb, dt);
     }
     for (const [id, av] of this.avatars) if (!seen.has(id)) { this.scene.remove(av.root); av.dispose(); this.avatars.delete(id); }
+  }
+
+  private steps = new Map<string, { x: number; y: number; z: number; acc: number }>();
+  /**
+   * Footsteps for other players, from how far their avatar moved: enemies carry further than
+   * teammates, sprinting is louder, and crouch-walking, sliding, zipping and Ghostline are silent.
+   */
+  private footsteps(id: string, at: THREE.Vector3, p: NetPlayer, dt: number) {
+    let s = this.steps.get(id);
+    if (!s) { s = { x: at.x, y: at.y, z: at.z, acc: 0 }; this.steps.set(id, s); }
+    const d = Math.hypot(at.x - s.x, at.z - s.z), dy = Math.abs(at.y - s.y);
+    s.x = at.x; s.y = at.y; s.z = at.z;
+    if (!p.alive || p.zip || p.quiet || p.slide || p.crouch || d > 3 || dt <= 0 || dy / dt > 1.2 || this.phase !== "playing") { s.acc = 0; return; }
+    s.acc += d;
+    const speed = d / dt, stride = speed > 7 ? 2.3 : 1.8;
+    if (s.acc < stride || speed < 1.5) return;
+    s.acc = 0;
+    const enemy = !MODES[this.mode].teams || p.team !== this.teamOf(this.myId);
+    const range = enemy ? 26 : 12;
+    const dist = Math.hypot(at.x - this.move.pos.x, at.z - this.move.pos.z);
+    if (dist > range) return;
+    const vol = Math.pow(1 - dist / range, 1.6) * (speed > 7 ? 1 : 0.6) * (enemy ? 1 : 0.6);
+    this.sfx.step(vol, this.pan({ x: at.x, y: at.y, z: at.z }));
+  }
+
+  /** My own footsteps, quiet and centred. */
+  private stepAcc = 0;
+  private ownFootsteps(dt: number) {
+    const m = this.move, speed = Math.hypot(m.vel.x, m.vel.z);
+    if (!this.alive || !m.grounded || m.crouched || m.slide > 0 || m.zip >= 0 || speed < 1.5) { this.stepAcc = 0; return; }
+    this.stepAcc += speed * dt;
+    if (this.stepAcc >= (speed > 7 ? 2.3 : 1.8)) { this.stepAcc = 0; this.sfx.step(this.mods.ghost ? 0 : 0.22); }
   }
 
   dispose() {
