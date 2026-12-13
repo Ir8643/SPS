@@ -63,6 +63,8 @@ export class MenuBackdrop {
     this.camera.updateProjectionMatrix();
   };
 
+  private emoteIn = 3;
+
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.1, this.clock.getDelta());
@@ -73,6 +75,12 @@ export class MenuBackdrop {
     const a = Math.sin(this.t * 0.06) * 0.35;
     this.camera.position.set(0.2 + Math.sin(a) * 7.5, 1.7 + Math.sin(this.t * 0.13) * 0.15, -14.5 - Math.cos(a) * 8.5);
     this.camera.lookAt(0.2, 2.4, -9);
+    // Now and then someone in the squad waves or nods.
+    this.emoteIn -= dt;
+    if (this.emoteIn <= 0) {
+      this.emoteIn = 5 + Math.random() * 6;
+      this.avatars[Math.floor(Math.random() * this.avatars.length)]?.emote(Math.random() < 0.5 ? "Wave" : "Yes");
+    }
     POSES.forEach((p, i) => this.avatars[i]?.update(dt, { x: p.x, y: 0, z: p.z, yaw: p.yaw + Math.sin(this.t * 0.4 + i) * 0.08, pitch: 0, crouch: !!p.crouch, slide: false, alive: true, weapon: p.weapon }));
     this.particles?.update(dt);
     this.renderer.render(this.scene, this.camera);

@@ -113,6 +113,8 @@ export interface AvatarPose {
  */
 export class Avatar {
   root = new THREE.Group();
+  /** Leans and tilts under root, which only carries position and facing. */
+  private body = new THREE.Group();
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<string, THREE.AnimationAction>();
   private current: THREE.AnimationAction | null = null;
@@ -122,21 +124,33 @@ export class Avatar {
   private last = new THREE.Vector3();
   private speed = 0;
   private vy = 0;
+  private lateral = 0;
+  private forward = 0;
+  private lean = 0;
+  private pitchLean = 0;
   private deadFor = 0;
   private heldGun = "";
+  private sinceShot = 9;
+  private kick = 0;
+  private airborne = false;
+  private landT = 0;
+  private overlays: THREE.AnimationAction[] = [];
 
   constructor(readonly kind: "soldier" | "enemy", color: number) {
+    this.root.add(this.body);
     const model = characterModel(kind);
     if (model) {
       const s = PLAYER.height / MODEL_HEIGHT;
       model.scene.scale.setScalar(s);
       // The model faces +Z; players look down -Z at yaw 0.
       model.scene.rotation.y = Math.PI;
-      this.root.add(model.scene);
+      this.body.add(model.scene);
       this.mixer = new THREE.AnimationMixer(model.scene);
       for (const clip of model.clips) this.actions.set(clip.name, this.mixer.clipAction(clip));
-      const death = this.actions.get("Death");
-      if (death) { death.setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true; }
+      for (const once of ["Death", "HitReact", "Jump_Land", "Punch", "Wave", "Yes"]) {
+        const a = this.actions.get(once);
+        if (a) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = once === "Death"; }
+      }
       model.scene.traverse((o) => {
         if (ALL_GUNS.includes(o.name)) this.guns.set(o.name, o);
         if (o.name === "Torso" && (o as THREE.Bone).isBone) this.torso = o;
@@ -146,17 +160,38 @@ export class Avatar {
       this.fallback = new THREE.Mesh(new THREE.CapsuleGeometry(PLAYER.radius, 1, 4, 10), new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
       this.fallback.position.y = 0.9;
       this.fallback.castShadow = true;
-      this.root.add(this.fallback);
+      this.body.add(this.fallback);
     }
   }
 
-  private play(name: string, fade = 0.15) {
+  private play(name: string, fade = 0.2) {
     const next = this.actions.get(name);
     if (!next || next === this.current) return;
     next.reset().play();
     if (this.current) next.crossFadeFrom(this.current, fade, false);
     this.current = next;
   }
+
+  /** Blend a one-shot clip over the current one at partial weight, so it reads as a flinch, not a new pose. */
+  private overlay(name: string, weight: number, speed = 1) {
+    const a = this.actions.get(name);
+    if (!a || a === this.current) return;
+    a.reset();
+    a.setEffectiveWeight(weight);
+    a.timeScale = speed;
+    a.play();
+    a.fadeOut(Math.max(0.2, a.getClip().duration / speed - 0.05));
+    if (!this.overlays.includes(a)) this.overlays.push(a);
+  }
+
+  /** Remote player fired: upper body kicks back, and they switch to the shooting run. */
+  fire() { this.sinceShot = 0; this.kick = Math.min(1, this.kick + 0.6); }
+  /** Took a hit. */
+  flinch() { this.overlay("HitReact", 0.45, 1.6); }
+  /** Swung the knife or threw something. */
+  swing() { this.overlay("Punch", 0.7, 1.4); }
+  /** Menu flourish. */
+  emote(name: "Wave" | "Yes") { this.overlay(name, 1); }
 
   private holdGun(cls: WeaponClass) {
     const name = HELD_GUN[cls];
@@ -173,27 +208,49 @@ export class Avatar {
       const k = Math.min(1, dt * 10);
       this.speed += (Math.hypot(dx, dz) / dt - this.speed) * k;
       this.vy += (dy / dt - this.vy) * k;
+      // Movement relative to facing: forward is -Z at yaw 0.
+      const c = Math.cos(p.yaw), sn = Math.sin(p.yaw);
+      const right = (dx * c - dz * sn) / dt, fwd = (-dx * sn - dz * c) / dt;
+      if (Math.hypot(dx, dz) < 3) { this.lateral += (right - this.lateral) * k; this.forward += (fwd - this.forward) * k; }
     }
     this.last.set(p.x, p.y, p.z);
+    this.sinceShot += dt;
+    this.kick *= Math.exp(-dt * 10);
 
     if (!p.alive) {
       this.deadFor += dt;
       this.root.visible = this.deadFor < 2.5 && this.mixer !== null;
       this.play("Death", 0.1);
+      this.lean *= Math.exp(-dt * 6);
     } else {
       this.deadFor = 0;
       this.root.visible = true;
+      const air = Math.abs(this.vy) > 1.5;
+      if (this.airborne && !air) { this.landT = 0.25; this.overlay("Jump_Land", 0.5, 1.5); }
+      this.airborne = air;
+      this.landT = Math.max(0, this.landT - dt);
+      const shooting = this.sinceShot < 0.6;
       if (p.slide || p.crouch) this.play("Duck");
-      else if (Math.abs(this.vy) > 1.5) this.play("Jump_Idle");
-      else if (this.speed > 5.5) this.play("Run_Shoot");
+      else if (air) this.play("Jump_Idle", 0.12);
+      else if (this.speed > 5.5) this.play(shooting || !this.actions.has("Run_Gun") ? "Run_Shoot" : "Run_Gun");
       else if (this.speed > 0.6) this.play("Walk_Shoot");
-      else this.play("Idle_Shoot");
+      else this.play("Idle_Shoot", 0.3);
+      // Lean into strafes and sprints, tip back into slides.
+      const leanTarget = Math.max(-0.18, Math.min(0.18, -this.lateral * 0.025));
+      this.lean += (leanTarget - this.lean) * Math.min(1, dt * 8);
+      const pitchTarget = p.slide ? -0.22 : Math.max(-0.08, Math.min(0.1, this.forward * 0.012));
+      this.pitchLean += (pitchTarget - this.pitchLean) * Math.min(1, dt * 8);
     }
+    this.body.rotation.set(-this.pitchLean, 0, this.lean);
+    this.body.position.y = -this.landT * 0.25;
     this.holdGun(weapon(p.weapon).cls);
-    if (this.current) this.current.timeScale = this.current.getClip().name === "Run_Shoot" ? Math.max(0.8, this.speed / 7) : 1;
+    if (this.current) {
+      const n = this.current.getClip().name;
+      this.current.timeScale = n === "Run_Shoot" || n === "Run_Gun" ? Math.max(0.8, this.speed / 7) : n === "Walk_Shoot" ? Math.max(0.7, this.speed / 3.5) : 1;
+    }
     this.mixer?.update(dt);
-    // Lean the upper body with the aim so you can see where someone is looking.
-    if (this.torso && p.alive) this.torso.rotateX(-p.pitch * 0.8);
+    // Lean the upper body with the aim so you can see where someone is looking, plus a kick when they fire.
+    if (this.torso && p.alive) this.torso.rotateX(-p.pitch * 0.8 - this.kick * 0.12);
     if (this.fallback) this.fallback.scale.y = p.crouch || p.slide ? 0.65 : 1;
   }
 
