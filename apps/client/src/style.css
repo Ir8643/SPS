@@ -318,3 +318,5 @@ body.touch #quickchat kbd { display: none; }
 .browser-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; max-height: 55vh; overflow-y: auto; }
 .browser-list .listed { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: rgba(255,255,255,0.04); border: 1px solid #1f2937; border-radius: 10px; padding: 10px 12px; }
 .browser-list .listed .muted { font-size: 12px; }
+.auto-start { color: var(--accent, #f97316); font-weight: 700; font-size: 13px; margin: 4px 0; }
+.auto-start:empty { display: none; }

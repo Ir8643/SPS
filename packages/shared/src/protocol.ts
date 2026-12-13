@@ -56,6 +56,8 @@ export interface LobbyState {
   bots?: BotSkill;
   /** Shown in the match browser. */
   listed?: boolean;
+  /** Seconds until a public lobby starts by itself. */
+  autoStart?: number;
   /** Next-map vote, shown on the end screen. */
   vote?: { options: MapId[]; counts: number[] };
 }

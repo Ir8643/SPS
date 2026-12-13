@@ -28,6 +28,8 @@ const COUNTDOWN = 3;
 const END_SCREEN = 12;
 /** The infected trade health for speed and a one-hit knife. */
 const INFECTED_HP = 100;
+/** Seconds a public lobby waits once two people are in it. */
+const AUTO_START = 30;
 const HISTORY = Math.ceil(MAX_REWIND * TICK_RATE) + 4;
 /** Movement speed multiplier while stunned. */
 const STUN_SLOW = 0.55;
@@ -42,6 +44,8 @@ export class Match extends DurableObject<Env> {
   private botSkill: BotSkill = "normal";
   /** Shown in the match browser and offered to quick play. */
   private listed = false;
+  /** Public lobbies start on their own so nobody waits on an idle host. */
+  private autoStartAt = 0;
   private lastReport = 0;
   private mapId: MapId = "yard";
   private tick = 0;
@@ -196,7 +200,7 @@ export class Match extends DurableObject<Env> {
     const vote = this.phase === "ended" && this.voteOptions.length
       ? { options: this.voteOptions, counts: this.voteOptions.map((m) => [...this.votes.values()].filter((v) => v === m).length) }
       : undefined;
-    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod, bots: this.botSkill, listed: this.listed };
+    return { code: this.code, phase: this.phase, mode: this.mode, map: this.mapId, players, timer, vote, tod: this.tod, bots: this.botSkill, listed: this.listed, autoStart: this.autoStartAt ? Math.max(0, this.autoStartAt - this.now) : undefined };
   }
 
   private broadcastLobby() {
@@ -438,6 +442,9 @@ export class Match extends DurableObject<Env> {
       for (const p of this.players.values()) { p.alive = false; p.ready = !!p.bot; }
       this.broadcastLobby();
     }
+
+    if (this.phase === "lobby" && this.listed) this.stepAutoStart(now);
+    else this.autoStartAt = 0;
 
     const active = this.phase === "playing" || this.phase === "countdown";
     const frozen = this.phase === "countdown";
@@ -685,6 +692,16 @@ export class Match extends DurableObject<Env> {
   }
 
   // ---------------------------------------------------------------- match browser
+
+  /** Listed lobby: start 30 s after a second person shows up (or sooner, when every guest is ready). The host can still start any time. */
+  private stepAutoStart(now: number) {
+    const humans = [...this.players.values()].filter((p) => !p.bot);
+    const guests = humans.filter((p) => !this.isHost(p));
+    if (guests.length && guests.every((p) => p.ready) && this.autoStartAt && this.autoStartAt - now > 5) { this.autoStartAt = now + 5; this.broadcastLobby(); }
+    if (humans.length < 2) { if (this.autoStartAt) { this.autoStartAt = 0; this.broadcastLobby(); } return; }
+    if (!this.autoStartAt) { this.autoStartAt = now + AUTO_START; this.broadcastLobby(); }
+    else if (now >= this.autoStartAt) { this.autoStartAt = 0; this.startCountdown(); }
+  }
 
   private directory() { return this.env.DIRECTORY?.get(this.env.DIRECTORY.idFromName("global")); }
 
