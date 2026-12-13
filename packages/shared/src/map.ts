@@ -463,6 +463,19 @@ const rooftops = propMap({
     { a: { x: -15, y: 8.1, z: -11 }, b: { x: -15, y: 8.1, z: 11 } },
     { a: { x: 15, y: 8.1, z: -11 }, b: { x: 15, y: 8.1, z: 11 } },
   ],
+  // Pad up, zip down the left side, climb the middle block, pad up the far corner, zip back down the right.
+  course: [
+    { x: 0, y: 0, z: -25 },
+    { x: -6, y: 3.2, z: -17 },
+    { x: -14, y: 6.2, z: -13 },
+    { x: -15, y: 7.15, z: 0 },
+    { x: -15, y: 6.2, z: 13 },
+    { x: 0, y: 7.2, z: 0 },
+    { x: 6, y: 3.2, z: 17 },
+    { x: 14, y: 6.2, z: 14 },
+    { x: 15, y: 7.15, z: 0 },
+    { x: 15, y: 6.2, z: -13 },
+  ],
   zones: [
     // Live wires spilling from a broken AC unit on each side roof.
     { kind: "shock", min: { x: -23, z: -1 }, max: { x: -21.4, z: 1 }, dps: 60, y: 4 },

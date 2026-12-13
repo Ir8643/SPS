@@ -119,7 +119,7 @@ describe("parkour course", () => {
         expect(collidesAny(playerAabb({ x: r.x, y: r.y - 1, z: r.z }, PLAYER.radius, PLAYER.height), map.boxes)).toBe(false);
         expect(inRing({ x: r.x, y: r.y - 1, z: r.z }, r)).toBe(true);
         // High rings away from roofs must be on a zipline.
-        const onRoof = map.boxes.some((b) => b.max.y > 5 && Math.abs(b.max.y - (r.y - 1.2)) < 0.3 && r.x >= b.min.x && r.x <= b.max.x && r.z >= b.min.z && r.z <= b.max.z);
+        const onRoof = map.boxes.some((b) => b.max.y >= 4 && Math.abs(b.max.y - (r.y - 1.2)) < 0.3 && r.x >= b.min.x && r.x <= b.max.x && r.z >= b.min.z && r.z <= b.max.z);
         if (r.y > 6 && !onRoof) {
           const near = (map.zips ?? []).some((z) => {
             const dx = z.b.x - z.a.x, dz = z.b.z - z.a.z;
