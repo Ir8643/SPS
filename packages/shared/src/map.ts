@@ -729,6 +729,26 @@ const reactor = propMap({
     { a: { x: -9, y: 7.15, z: -9 }, b: { x: 9, y: 7.15, z: 9 } },
     { a: { x: 9, y: 7.15, z: -9 }, b: { x: -9, y: 7.15, z: 9 } },
   ],
+  // Climb to the catwalk, zip over the core, then take the pad up onto it.
+  course: [
+    { x: 0, y: 0, z: -25 },
+    { x: 5.5, y: 2.5, z: -12.5 },
+    { x: 5.5, y: 6, z: -9.2 },
+    { x: -9, y: 5.3, z: -9 },
+    { x: 0, y: 6.2, z: 0 },
+    { x: 9, y: 5.3, z: 9 },
+    { x: 0, y: 1, z: 5.6 },
+    { x: 0, y: 4.5, z: 1.8 },
+  ],
+  courseHints: [
+    "Run to the crate by the catwalk and jump onto it.",
+    "Climb the steel step onto the catwalk.",
+    "Follow the catwalk to the corner.",
+    "Jump into the cable to ride over the core.",
+    "Let the corner guard stop you on the far catwalk.",
+    "Drop down and run onto the green launch pad.",
+    "Land on the core roof to finish. Press R to run it again.",
+  ],
   spawns: [
     [{ x: -6, y: 0, z: -25 }, { x: 0, y: 0, z: -25 }, { x: 6, y: 0, z: -25 }, { x: -12, y: 0, z: -25 }, { x: 12, y: 0, z: -25 }, { x: -9, y: 0, z: -22 }],
     [{ x: 6, y: 0, z: 25 }, { x: 0, y: 0, z: 25 }, { x: -6, y: 0, z: 25 }, { x: 12, y: 0, z: 25 }, { x: -12, y: 0, z: 25 }, { x: 9, y: 0, z: 22 }],
