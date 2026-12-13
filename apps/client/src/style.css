@@ -291,3 +291,8 @@ body.touch #tip { bottom: auto; top: calc(70px + var(--st)); font-size: 12px; }
 body.cb #dmgnums .mark.enemy { color: #ffc35c; }
 #dmgnums .mark.enemy i { background: rgba(248, 113, 113, 0.3); border-radius: 2px; }
 #dmgnums .mark span { font-weight: 600; opacity: 0.85; }
+
+/* Your numbers on the end screen */
+.end-mine { display: flex; gap: 8px; margin: 10px 0 4px; flex-wrap: wrap; }
+.end-mine div { flex: 1 1 70px; background: rgba(255,255,255,0.05); border-radius: 8px; padding: 6px 8px; font-size: 11px; color: var(--muted, #9aa3b2); text-align: center; }
+.end-mine b { display: block; font-size: 18px; color: #fff; }

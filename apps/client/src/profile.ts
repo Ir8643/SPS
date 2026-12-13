@@ -12,6 +12,10 @@ export interface Career {
   bestStreak: number;
   /** Kills per weapon or gear id. */
   byWeapon: Record<string, number>;
+  /** Totals for accuracy and damage on the profile. */
+  shots?: number;
+  hits?: number;
+  damage?: number;
   card: string;
   unlocked: string[];
 }
@@ -27,9 +31,13 @@ export interface MatchStats {
   score: number;
   /** Kills while sliding, airborne or just after a mantle. */
   trickKills?: number;
+  /** Shots fired, shots that landed, and damage dealt to others. */
+  shots?: number;
+  hits?: number;
+  damage?: number;
 }
 
-export const emptyMatchStats = (): MatchStats => ({ kills: 0, deaths: 0, headshots: 0, gearKills: 0, knifeKills: 0, bestStreak: 0, byWeapon: {}, score: 0, trickKills: 0 });
+export const emptyMatchStats = (): MatchStats => ({ kills: 0, deaths: 0, headshots: 0, gearKills: 0, knifeKills: 0, bestStreak: 0, byWeapon: {}, score: 0, trickKills: 0, shots: 0, hits: 0, damage: 0 });
 
 const KEY = "sps.career";
 const fresh = (): Career => ({
@@ -97,11 +105,17 @@ export function recordMatch(c: Career, m: MatchStats, won: boolean): { xp: numbe
   c.knifeKills += m.knifeKills;
   c.bestStreak = Math.max(c.bestStreak, m.bestStreak);
   for (const [k, v] of Object.entries(m.byWeapon)) c.byWeapon[k] = (c.byWeapon[k] ?? 0) + v;
+  c.shots = (c.shots ?? 0) + (m.shots ?? 0);
+  c.hits = (c.hits ?? 0) + (m.hits ?? 0);
+  c.damage = (c.damage ?? 0) + (m.damage ?? 0);
   const newCards = CARDS.filter((d) => !c.unlocked.includes(d.id) && d.unlocked(c));
   c.unlocked.push(...newCards.map((d) => d.id));
   saveCareer(c);
   return { xp, newCards };
 }
+
+/** Hit rate as a whole percent, or "-" before any shots. */
+export const accuracy = (shots = 0, hits = 0) => (shots ? `${Math.round((100 * Math.min(hits, shots)) / shots)}%` : "-");
 
 /** Draw a calling card into a canvas (any size, drawn at 3:1). */
 export function drawCard(canvas: HTMLCanvasElement, id: string, name: string, level: number) {
