@@ -83,7 +83,14 @@ const params = new URLSearchParams(location.search);
 // Test hook for the automated browser checks.
 if (params.has("autotest")) (window as unknown as { __sps: unknown }).__sps = { get game() { return game; } };
 const urlCode = params.get("match");
-if (urlCode) $<HTMLInputElement>("code").value = urlCode;
+if (urlCode) {
+  $<HTMLInputElement>("code").value = urlCode;
+  // Invited by link: offer a one-tap join instead of hunting for the Join button.
+  const banner = $("invite-banner");
+  banner.hidden = false;
+  $("invite-code").textContent = urlCode;
+  $("invite-join").onclick = () => $("join").click();
+}
 
 function randomCode() {
   const words = ["amber", "brisk", "cobalt", "delta", "ember", "frost", "grit", "halo", "iron", "jolt", "krait", "lumen", "mako", "nova", "onyx", "pike"];
@@ -279,9 +286,15 @@ $("start").onclick = () => conn?.send({ t: "start" });
 $("leave").onclick = () => leaveMatch();
 $("copy-link").onclick = async () => {
   const url = `${location.origin}/?match=${encodeURIComponent(lobby?.code ?? "")}`;
+  // Phones get the system share sheet (Messages, Discord...); desktops copy the link.
+  if (TOUCH && "share" in navigator) {
+    try { await navigator.share({ title: "Join my SPS match", text: `Join my SPS match (${lobby?.code ?? ""})`, url }); return; } catch { /* cancelled: fall back to copy */ }
+  }
   try { await navigator.clipboard.writeText(url); $("copy-link").textContent = "Copied!"; } catch { $("copy-link").textContent = url; }
-  setTimeout(() => ($("copy-link").textContent = "Copy invite link"), 2000);
+  setTimeout(() => ($("copy-link").textContent = TOUCH && "share" in navigator ? "Share invite" : "Copy invite link"), 2000);
 };
+if (TOUCH && "share" in navigator) $("copy-link").textContent = "Share invite";
+
 
 // ------------------------------------------------------------ loadout cards
 
