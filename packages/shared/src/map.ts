@@ -462,8 +462,8 @@ const rooftops = propMap({
 
 /** Highwire: four towers, launch pads up and two ziplines that cross over mid from each tower to the far one. */
 const C_TOWER = 0x7d8794, C_TOWER2 = 0x5c6672, C_TEAL = 0x2f7f86;
-const highwire: GameMap = {
-  id: "highwire", name: "Highwire", half: 30, sky: 0xa7c3dd, ground: 0x6b6f72,
+const highwire = propMap({
+  id: "highwire", name: "Highwire", half: 30, sky: 0xa7c3dd, ground: 0x6b6f72, credit: TOON,
   boxes: [
     ...perimeter(30, 9, C_DARK),
     ...mirrored([
@@ -503,7 +503,20 @@ const highwire: GameMap = {
     [{ x: -6, y: 0, z: -27 }, { x: 0, y: 0, z: -27 }, { x: 6, y: 0, z: -27 }, { x: -14, y: 0, z: -26 }, { x: 14, y: 0, z: -26 }, { x: 0, y: 0, z: -21 }],
     [{ x: 6, y: 0, z: 27 }, { x: 0, y: 0, z: 27 }, { x: -6, y: 0, z: 27 }, { x: 14, y: 0, z: 26 }, { x: -14, y: 0, z: 26 }, { x: 0, y: 0, z: 21 }],
   ],
-};
+}, [
+  ...mirrorProps([
+    { id: "props:StreetLight", x: -12, z: -26.5 },
+    { id: "props:StreetLight", x: 12, z: -26.5 },
+    { id: "props:Tree_1", x: -26, z: -24 },
+    { id: "props:Tree_3", x: 26.5, z: -19 },
+    { id: "props:ExplodingBarrel", x: -5, z: -9 },
+    { id: "props:ExplodingBarrel", x: 13, z: -7.5 },
+    { id: "props:Pallet", x: 6, z: -21 },
+    { id: "props:TrashContainer", x: 27, z: -11, rot: 1 },
+    { id: "props:WaterTank_Floor", x: -21, z: -12.5, y: 7 },
+    { id: "props:CardboardBoxes_3", x: -26, z: -9 },
+  ]),
+]);
 
 export const MAPS: Record<MapId, GameMap> = { yard, terminal, ridge, outpost, downtown, scrapyard, foundry, rooftops, highwire };
 export const MAP_IDS = Object.keys(MAPS) as MapId[];
