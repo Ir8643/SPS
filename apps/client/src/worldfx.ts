@@ -203,6 +203,16 @@ export class WorldFx {
         coil.position.y = 0.06;
         group.add(coil);
       }
+    } else if (g === "talon") {
+      // Blade and grip along z; the whole knife tumbles end over end in flight.
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.05, 0.2), new THREE.MeshStandardMaterial({ color: 0xc9d1d9, metalness: 0.9, roughness: 0.25 }));
+      blade.position.z = -0.07;
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.1), dark);
+      grip.position.z = 0.08;
+      const spin = new THREE.Group();
+      spin.name = "spin";
+      spin.add(blade, grip);
+      group.add(spin);
     } else if (g === "fog" || g === "daze") {
       const can = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.18, 10), new THREE.MeshStandardMaterial({ color: g === "fog" ? 0x7d8a99 : 0xd9c34a, roughness: 0.5 }));
       group.add(can);
@@ -471,8 +481,15 @@ export class WorldFx {
       if (!m) { m = this.makeGear(g.g, g.team); this.gear.set(g.id, m); }
       m.seen = true;
       // Ease toward the server position (20 Hz) so flight looks smooth.
-      m.obj.position.lerp(new THREE.Vector3(g.p[0], g.p[1], g.p[2]), m.obj.position.lengthSq() === 0 ? 1 : Math.min(1, dt * 18));
-      if (!GEAR[g.g].trap) m.obj.rotation.x += dt * 8;
+      const target = new THREE.Vector3(g.p[0], g.p[1], g.p[2]);
+      if (GEAR[g.g].impact) {
+        // Knives face where they fly and tumble until they stick.
+        const dx = target.x - m.obj.position.x, dz = target.z - m.obj.position.z;
+        if (!g.armed && Math.hypot(dx, dz) > 0.01 && m.obj.position.lengthSq() > 0) m.obj.rotation.y = Math.atan2(dx, dz) + Math.PI;
+        const spin = m.obj.getObjectByName("spin");
+        if (spin && !g.armed) spin.rotation.x -= dt * 22;
+      } else if (!GEAR[g.g].trap) m.obj.rotation.x += dt * 8;
+      m.obj.position.lerp(target, m.obj.position.lengthSq() === 0 ? 1 : Math.min(1, dt * 18));
       if (m.led) m.led.visible = GEAR[g.g].trap ? g.armed && Math.sin(this.t * 8) > 0.2 : Math.sin(this.t * 14) > 0;
     }
     for (const [id, m] of this.gear) if (!m.seen) { this.root.remove(m.obj); this.gear.delete(id); }

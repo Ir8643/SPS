@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BARREL, GEAR, STREAKS, HOTZONE, hotzonePoints, zoneOwner, type ZoneState, STRONGHOLD, strongholdPoints, stepFlag, type FlagState, DROP, dropsOn, droppable, nearestDrop, type AttachmentId, BREACH, breachSites, attackersIn, siteAt, isRoundMode, type BreachSite, perkMods, validPerks, LETHAL_IDS, TACTICAL_IDS, inZone, mapBarrels, pointOnBarrel, stepProjectile, throwFrom,
   type Barrel, type GearId, type KillSource, type Projectile, type SmokeCloud, type WorldState,
-  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, MUTATOR_IDS, gravityFor, type Mutator, JUGG, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks,
+  GUN_GAME_LADDER, TIMES_OF_DAY, QUICK_CHAT, overdriveMods, type TimeOfDay, BOT_SKILLS, type BotSkill, isAttachment, withAttachment, encodeFrame, encodePlayers, MAPS, MAP_IDS, MAX_PLAYERS, MAX_REWIND, MELEE, MODES, MODE_IDS, ONESHOT, MUTATOR_IDS, gravityFor, type Mutator, JUGG, modeLimits, MATCH_LENGTH_IDS, type MatchLength, SPRAY, sprayHit, PLAYER, maxHealthFor, PRIMARY_IDS, collidesAny, playerAabb, onGround, smokeBlocks, segmentHitsBox,
   SECONDARY_IDS, SNAPSHOT_EVERY, TICK_RATE, TICK_SECONDS,
   activeWeapon, damageAt, dist, eyeHeight, isTricking, lineOfSight, lookDir, newMoveState, newWeaponState,
   playerHeight, spreadOffset, stepMovement, stepWeapon, traceShot, weapon,
@@ -1288,7 +1288,9 @@ export class Match extends DurableObject<Env> {
       const g = GEAR[pr.gear];
       const owner = this.players.get(pr.owner);
       if (!owner) continue;
+      const before = { ...pr.pos };
       const landed = stepProjectile(pr, TICK_SECONDS, this.map.boxes);
+      if (g.impact && this.knifeStep(owner, pr, before)) continue;
       if (landed && !g.fuseOnThrow && !g.trap) pr.fuse = g.fuse;
       if (g.trap && pr.landed) {
         if (pr.arm > 0) pr.arm -= TICK_SECONDS;
@@ -1313,6 +1315,32 @@ export class Match extends DurableObject<Env> {
         }
       }
     }
+  }
+
+  /**
+   * Talon Knife: in flight it kills the first enemy it passes through; stuck in the world it
+   * waits for its owner to walk over it. Returns true when the knife is gone.
+   */
+  private knifeStep(owner: Player, pr: Projectile, from: Vec3): boolean {
+    if (!pr.landed || pr.vel.x || pr.vel.y || pr.vel.z) {
+      let best: Player | null = null, bt = Infinity;
+      for (const v of this.players.values()) {
+        if (!v.alive || v === owner || (this.teams && v.team === owner.team)) continue;
+        const box = playerAabb(v.move.pos, PLAYER.radius, playerHeight(v.move));
+        const t = segmentHitsBox(from, pr.pos, box.min, box.max, 0.12);
+        if (t !== null && t < bt) { bt = t; best = v; }
+      }
+      if (best) {
+        const hy = from.y + (pr.pos.y - from.y) * bt - best.move.pos.y;
+        this.damage(owner, best, GEAR[pr.gear].impact!.damage, hy > playerHeight(best.move) - 0.35 ? "head" : "chest", pr.gear);
+        return true;
+      }
+    }
+    if (pr.landed && owner.alive && dist(owner.move.pos, pr.pos) < 1.5 && Math.abs(owner.move.pos.y - pr.pos.y) < 2) {
+      owner.lethalN++;
+      return true;
+    }
+    return false;
   }
 
   private detonate(owner: Player, pr: Projectile) {

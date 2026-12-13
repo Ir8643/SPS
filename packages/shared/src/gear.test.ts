@@ -41,3 +41,21 @@ describe("gear", () => {
     for (const map of Object.values(MAPS)) for (const z of map.zones ?? []) expect(z.max.x).toBeGreaterThan(z.min.x);
   });
 });
+
+describe("talon knife", () => {
+  it("is a lethal that sticks and kills on impact", async () => {
+    const { GEAR, LETHAL_IDS } = await import("./index.ts");
+    expect(LETHAL_IDS).toContain("talon");
+    expect(GEAR.talon.sticks).toBe(true);
+    expect(GEAR.talon.impact!.damage).toBeGreaterThan(300);
+  });
+
+  it("finds where a segment enters a box", async () => {
+    const { segmentHitsBox } = await import("./index.ts");
+    const min = { x: -0.5, y: 0, z: -0.5 }, max = { x: 0.5, y: 1.8, z: 0.5 };
+    expect(segmentHitsBox({ x: -2, y: 1, z: 0 }, { x: 2, y: 1, z: 0 }, min, max)).toBeCloseTo(0.375, 3);
+    expect(segmentHitsBox({ x: -2, y: 3, z: 0 }, { x: 2, y: 3, z: 0 }, min, max)).toBe(null);
+    expect(segmentHitsBox({ x: -2, y: 1, z: 0 }, { x: -1, y: 1, z: 0 }, min, max)).toBe(null);
+    expect(segmentHitsBox({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 }, min, max)).toBe(0);
+  });
+});

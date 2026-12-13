@@ -4,7 +4,7 @@ import { collidesAny } from "./physics.ts";
 import { MOVE } from "./tuning.ts";
 
 /** Throwables and traps. Lethal on G, tactical on Q. Original names. */
-export type LethalId = "shard" | "limpet" | "snare";
+export type LethalId = "shard" | "limpet" | "snare" | "talon";
 export type TacticalId = "fog" | "daze" | "tesla" | "grapple";
 export type GearId = LethalId | TacticalId;
 
@@ -26,6 +26,8 @@ export interface Gear {
   blast?: { radius: number; damage: number };
   /** Smoke screen radius and how long it lasts. */
   smoke?: { radius: number; duration: number };
+  /** Kills whoever it hits in flight; after it sticks, it waits `fuse` seconds for its owner to pick it back up. */
+  impact?: { damage: number };
   /** Stun: radius, seconds of slow at the centre, and damage. */
   stun?: { radius: number; seconds: number; damage: number };
 }
@@ -37,6 +39,8 @@ export const GEAR: Record<GearId, Gear> = {
     speed: 15, fuse: 1.4, sticks: true, blast: { radius: 4.5, damage: 190 } },
   snare: { id: "snare", name: "Snare Mine", slot: "lethal", blurb: "Trap. Arms on the ground and bites the first enemy close by.",
     speed: 6, fuse: 0.35, trap: { arm: 1.2, triggerRadius: 2.6 }, blast: { radius: 4, damage: 165 } },
+  talon: { id: "talon", name: "Talon Knife", slot: "lethal", blurb: "Thrown knife. One hit kills. Walk over it to pick it back up.",
+    speed: 30, fuse: 20, sticks: true, impact: { damage: 999 } },
   fog: { id: "fog", name: "Fog Canister", slot: "tactical", blurb: "Thick smoke for 9 s. Blocks sight, not bullets.",
     speed: 15, fuse: 1.0, smoke: { radius: 5.5, duration: 9 } },
   daze: { id: "daze", name: "Daze Charge", slot: "tactical", blurb: "Slows movement and aim of anyone caught in it.",
@@ -47,7 +51,7 @@ export const GEAR: Record<GearId, Gear> = {
     speed: 0, fuse: 0 },
 };
 
-export const LETHAL_IDS: LethalId[] = ["shard", "limpet", "snare"];
+export const LETHAL_IDS: LethalId[] = ["shard", "limpet", "snare", "talon"];
 export const TACTICAL_IDS: TacticalId[] = ["fog", "daze", "tesla", "grapple"];
 
 /** Something thrown or placed, simulated by the server and drawn by clients. */
@@ -102,10 +106,25 @@ export function stepProjectile(p: Projectile, dt: number, boxes: readonly Box[])
   return false;
 }
 
+/** The first point along a-b inside the box (grown by pad), as a fraction 0..1, or null. */
+export function segmentHitsBox(a: Vec3, b: Vec3, min: Vec3, max: Vec3, pad = 0): number | null {
+  let t0 = 0, t1 = 1;
+  for (const k of ["x", "y", "z"] as const) {
+    const d = b[k] - a[k], lo = min[k] - pad, hi = max[k] + pad;
+    if (Math.abs(d) < 1e-9) { if (a[k] < lo || a[k] > hi) return null; continue; }
+    let ta = (lo - a[k]) / d, tb = (hi - a[k]) / d;
+    if (ta > tb) [ta, tb] = [tb, ta];
+    t0 = Math.max(t0, ta);
+    t1 = Math.min(t1, tb);
+    if (t0 > t1) return null;
+  }
+  return t0;
+}
+
 /** Start state for a throw from the eye along dir, inheriting some of the thrower's velocity. */
 export function throwFrom(id: number, gear: GearId, owner: string, team: number, eye: Vec3, dir: Vec3, ownerVel: Vec3): Projectile {
   const g = GEAR[gear];
-  const up = g.trap ? 1.5 : 3;
+  const up = g.trap ? 1.5 : g.impact ? 1 : 3;
   return {
     id, gear, owner, team,
     pos: { x: eye.x + dir.x * 0.4, y: eye.y + dir.y * 0.4 - 0.1, z: eye.z + dir.z * 0.4 },
