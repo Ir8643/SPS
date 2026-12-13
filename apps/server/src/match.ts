@@ -358,7 +358,7 @@ export class Match extends DurableObject<Env> {
       if (!p.alive && now >= p.respawnAt && this.phase === "playing") this.spawn(p);
 
       let batch: PlayerInput[];
-      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.objective())];
+      if (p.bot) batch = [botThink(p, p.bot, list, this.map, this.tick, this.teams, this.smokes, this.objective(), this.mode === "range")];
       else {
         // Process queued inputs; catch up a little if the queue is long.
         const n = p.inputs.length > 6 ? 3 : 1;
@@ -520,7 +520,7 @@ export class Match extends DurableObject<Env> {
     victim.alive = false;
     victim.deaths++;
     victim.streak = 0;
-    victim.respawnAt = this.now + PLAYER.respawnTime;
+    victim.respawnAt = this.now + (this.mode === "range" ? 1.2 : PLAYER.respawnTime);
     const trick = isTricking(by.move);
     this.events.push({ e: "kill", killer: by.id, victim: victim.id, weapon: wid, headshot: zone === "head", trick });
     if (by === victim) {
@@ -546,6 +546,7 @@ export class Match extends DurableObject<Env> {
         by.score += 100;
         break;
       case "ffa":
+      case "range":
         by.score++;
         // The HUD reads level for solo modes.
         by.level = by.score;

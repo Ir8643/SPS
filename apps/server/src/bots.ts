@@ -33,7 +33,7 @@ const angleDiff = (a: number, b: number) => {
 };
 
 /** Simple bot: roam toward enemies, aim with human-ish error, shoot when on target. */
-export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = [], objective: Vec3 | null = null): PlayerInput {
+export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameMap, tick: number, teams: boolean, smokes: readonly SmokeCloud[] = [], objective: Vec3 | null = null, passive = false): PlayerInput {
   const input = emptyInput(bot.lastInput.seq + 1);
   input.slot = 0;
   input.viewTick = tick;
@@ -45,6 +45,7 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
     return input;
   }
   const eye: Vec3 = { x: bot.move.pos.x, y: bot.move.pos.y + eyeHeight(bot.move), z: bot.move.pos.z };
+  if (passive) return rangeTarget(bot, brain, all, input, tick);
 
   // Pick the closest visible enemy.
   let target: Player | null = null;
@@ -136,5 +137,23 @@ export function botThink(bot: Player, brain: BotBrain, all: Player[], map: GameM
   input.yaw = yaw;
   input.pitch = Math.max(-1.4, Math.min(1.4, pitch));
   void forwardXZ; void PLAYER; void MAPS;
+  return input;
+}
+
+/** Firing range dummy: faces the nearest human and strafes, crouches and hops in a pattern. Never shoots. */
+function rangeTarget(bot: Player, brain: BotBrain, all: Player[], input: PlayerInput, tick: number): PlayerInput {
+  let near: Player | null = null, best = Infinity;
+  for (const p of all) {
+    if (p.bot || !p.alive) continue;
+    const d = Math.hypot(p.move.pos.x - bot.move.pos.x, p.move.pos.z - bot.move.pos.z);
+    if (d < best) { best = d; near = p; }
+  }
+  input.yaw = near ? Math.atan2(-(near.move.pos.x - bot.move.pos.x), -(near.move.pos.z - bot.move.pos.z)) : bot.lastInput.yaw;
+  // Each dummy has its own rhythm so they don't move in lockstep.
+  const t = tick / 60 + brain.seed * 3.1;
+  const phase = Math.floor(t / 1.6) % 4;
+  input.right = phase === 0 ? 1 : phase === 2 ? -1 : 0;
+  input.crouch = phase === 3 && brain.seed % 2 === 0;
+  input.jump = phase === 1 && Math.floor(t * 10) % 16 === 0 && brain.seed % 3 === 0;
   return input;
 }
