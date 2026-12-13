@@ -435,6 +435,7 @@ export class Game {
           const st = this.stats;
           st.kills++;
           if (e.headshot) st.headshots++;
+          if (e.trick) st.trickKills = (st.trickKills ?? 0) + 1;
           if (e.weapon === "knife") st.knifeKills++;
           if (!(e.weapon in WEAPONS)) st.gearKills++;
           else st.byWeapon[e.weapon] = (st.byWeapon[e.weapon] ?? 0) + 1;

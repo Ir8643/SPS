@@ -230,3 +230,15 @@ body.touch #streak { margin-bottom: 0; }
 }
 @media (max-width: 600px) and (orientation: portrait) { .armory { grid-template-columns: 1fr; grid-auto-rows: min-content; overflow: auto; height: auto; min-height: 100dvh; } #gun-preview { height: 200px; flex: none; } }
 @media (max-height: 500px), (max-width: 700px) { #arm-tabs { flex-wrap: nowrap; overflow-x: auto; flex-shrink: 0; scrollbar-width: none; } #arm-tabs button { padding: 5px 8px; font-size: 12px; flex: none; } }
+
+.daily { background: var(--panel); border: 1px solid var(--line, #2a3140); border-radius: 12px; padding: 10px 14px; }
+.daily h3 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: baseline; }
+.daily h3 .muted { font-size: 11px; font-weight: 400; }
+.challenge { margin: 6px 0; font-size: 13px; }
+.challenge .ctext { display: flex; justify-content: space-between; gap: 8px; }
+.challenge .ctext span { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.challenge .cbar { height: 4px; background: #ffffff1a; border-radius: 2px; margin-top: 4px; overflow: hidden; }
+.challenge .cbar i { display: block; height: 100%; background: var(--accent); }
+.challenge.done { opacity: 0.7; } .challenge.done .cbar i { background: #5dff8a; }
+.unlock .chk { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #5dff8a22; color: #5dff8a; font-weight: 900; flex: none; }
+.daily h3 { white-space: nowrap; }

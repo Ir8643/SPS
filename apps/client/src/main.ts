@@ -27,6 +27,7 @@ addEventListener("keydown", unlockAudio);
 for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 const standalone = (navigator as Navigator & { standalone?: boolean }).standalone || matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
 if (IS_IOS && !standalone) queueMicrotask(() => { document.getElementById("ios-tip")!.hidden = false; });
+import { dailyView, recordDaily, resetsIn } from "./challenges.ts";
 import { CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
 import { loadSettings, saveSettings, type Settings } from "./settings.ts";
 
@@ -446,12 +447,16 @@ function showEnd(r: MatchResult) {
     const stats = { ...game.stats, score: me.score };
     const before = levelOf(career.xp).level;
     const prevCareer = JSON.parse(JSON.stringify(career)) as typeof career;
-    const { xp, newCards } = recordMatch(career, stats, title === "Victory");
+    const { xp: matchXp, newCards } = recordMatch(career, stats, title === "Victory");
+    const finished = recordDaily(stats, title === "Victory");
+    const bonus = finished.reduce((n, c) => n + c.xp, 0);
+    if (bonus) { career.xp += bonus; saveCareer(career); }
+    const xp = matchXp + bonus;
     const lv = levelOf(career.xp);
     const camoUnlocks = Object.keys(stats.byWeapon).filter((w) => w in WEAPONS).flatMap((w) =>
       CAMOS.filter((d) => !d.rule && camoUnlocked(career, w, d) && !camoUnlocked(prevCareer, w, d)).map((d) =>
         `<div class="unlock"><span class="camo" style="display:inline-block;background:${camoSwatch(d)}"></span><div><b>New camo:</b> ${esc(d.name)} for ${esc(WEAPONS[w as WeaponId].name)}</div></div>`));
-    const unlocks = camoUnlocks.join("") + newCards.map((c) => `<div class="unlock"><img src="${cardUrl(c.id, settings.name || "You", lv.level, 300)}" alt=""><div><b>New calling card:</b> ${esc(c.name)}<br><span class="muted">${esc(c.how)}</span></div></div>`).join("");
+    const unlocks = finished.map((c) => `<div class="unlock"><span class="chk">&#10003;</span><div><b>Challenge complete:</b> ${esc(c.text)} <span class="muted">+${c.xp} XP</span></div></div>`).join("") + camoUnlocks.join("") + newCards.map((c) => `<div class="unlock"><img src="${cardUrl(c.id, settings.name || "You", lv.level, 300)}" alt=""><div><b>New calling card:</b> ${esc(c.name)}<br><span class="muted">${esc(c.how)}</span></div></div>`).join("");
     $("end-progress").innerHTML = `<h3>+${xp} XP${lv.level > before ? ` &middot; <span style="color:var(--accent)">Level up! ${lv.level}</span>` : ` &middot; Level ${lv.level}`}</h3><div class="xpbar"><i style="width:${(100 * lv.into) / lv.need}%"></i></div>${unlocks}`;
     renderProfile();
   } else $("end-progress").innerHTML = "";
@@ -469,6 +474,11 @@ function miniCard(id: string, name: string) {
   return url;
 }
 
+function renderDaily() {
+  $("daily").innerHTML = `<h3>Daily challenges <span class="muted">${resetsIn()} left</span></h3>` + dailyView().map(({ def, progress, done }) =>
+    `<div class="challenge${done ? " done" : ""}"><div class="ctext">${done ? "&#10003; " : ""}${esc(def.text)}<span>${progress}/${def.goal} &middot; +${def.xp} XP</span></div><div class="cbar"><i style="width:${(100 * progress) / def.goal}%"></i></div></div>`).join("");
+}
+
 function renderProfile() {
   const name = nameInput.value.trim() || settings.name || "Player";
   const lv = levelOf(career.xp);
@@ -480,6 +490,7 @@ function renderProfile() {
   $("my-summary").textContent = career.matches
     ? `Level ${lv.level} · ${career.matches} matches · ${career.wins} wins · K/D ${kd}`
     : `Level ${lv.level} · play a match to start your career`;
+  renderDaily();
   $("profile-level").textContent = `Level ${lv.level} · ${lv.into} / ${lv.need} XP to next level`;
   const fav = favouriteWeapon(career);
   const stat = (label: string, v: string | number) => `<div><b>${esc(String(v))}</b>${label}</div>`;
