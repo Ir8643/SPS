@@ -41,10 +41,15 @@ tr.me td { color: var(--accent); font-weight: 700; } tr.dead td { opacity: 0.5; 
 
 /* HUD */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; user-select: none; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
-#crosshair { --gap: 6px; position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity 0.1s; }
-#crosshair i { position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
-#crosshair i:nth-child(1) { width: 2px; height: 8px; left: -1px; bottom: var(--gap); } #crosshair i:nth-child(2) { width: 2px; height: 8px; left: -1px; top: var(--gap); }
-#crosshair i:nth-child(3) { height: 2px; width: 8px; top: -1px; right: var(--gap); } #crosshair i:nth-child(4) { height: 2px; width: 8px; top: -1px; left: var(--gap); }
+#crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity 0.1s; }
+.crosshair { --gap: 6px; --xl: 8px; --xt: 2px; --xc: #fff; position: relative; }
+.crosshair i { position: absolute; background: var(--xc); box-shadow: 0 0 2px #000; }
+.crosshair i:nth-child(1) { width: var(--xt); height: var(--xl); left: calc(var(--xt) / -2); bottom: var(--gap); } .crosshair i:nth-child(2) { width: var(--xt); height: var(--xl); left: calc(var(--xt) / -2); top: var(--gap); }
+.crosshair i:nth-child(3) { height: var(--xt); width: var(--xl); top: calc(var(--xt) / -2); right: var(--gap); } .crosshair i:nth-child(4) { height: var(--xt); width: var(--xl); top: calc(var(--xt) / -2); left: var(--gap); }
+.crosshair.dot::after { content: ""; position: absolute; width: var(--xt); height: var(--xt); left: calc(var(--xt) / -2); top: calc(var(--xt) / -2); background: var(--xc); box-shadow: 0 0 2px #000; border-radius: 50%; }
+.xh-row { display: flex; gap: 12px; align-items: center; } .xh-opts { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.xh-preview { width: 110px; height: 110px; flex: none; border-radius: 10px; background: linear-gradient(160deg, #5a6a7a, #2b3440 60%, #6b5a44); display: grid; place-items: center; }
+#xh-preview { width: 0; height: 0; }
 #hitmarker { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px; opacity: 0; transition: opacity 0.08s;
   background: linear-gradient(45deg, transparent 45%, #fff 45%, #fff 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #fff 45%, #fff 55%, transparent 55%);
   -webkit-mask: radial-gradient(circle, transparent 5px, #000 6px); mask: radial-gradient(circle, transparent 5px, #000 6px); }
@@ -94,7 +99,7 @@ body.unlocked #click-to-play { display: block; }
 #medal { position: absolute; left: 50%; top: 22%; transform: translateX(-50%) scale(0.9); font: 900 30px system-ui; letter-spacing: 0.08em; color: #fde68a; text-shadow: 0 2px 10px rgba(0,0,0,0.8), 0 0 18px rgba(250, 204, 21, 0.5); opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; text-transform: uppercase; }
 #medal.on { opacity: 1; transform: translateX(-50%) scale(1); }
 #medal small { display: block; font-size: 13px; letter-spacing: 0.2em; color: #e5e7eb; text-align: center; }
-label.check { display: flex; align-items: center; gap: 8px; }
+label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 #center-msg .killcard { display: block; width: 360px; height: 120px; border-radius: 8px; margin: 0 auto 8px; box-shadow: 0 8px 30px rgba(0,0,0,0.5); }
 /* Title screen */
 #menu { place-items: stretch; background: #0b0f14; }
