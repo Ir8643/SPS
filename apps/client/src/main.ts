@@ -28,6 +28,7 @@ addEventListener("keydown", unlockAudio);
 for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 const standalone = (navigator as Navigator & { standalone?: boolean }).standalone || matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
 if (IS_IOS && !standalone) queueMicrotask(() => { document.getElementById("ios-tip")!.hidden = false; });
+import { isUnlocked, newlyUnlocked, nextUnlock, unlockLevel } from "./unlocks.ts";
 import { dailyView, recordDaily, resetsIn } from "./challenges.ts";
 import { CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
 import { loadSettings, saveSettings, type Settings } from "./settings.ts";
@@ -294,6 +295,8 @@ function card(id: WeaponId, selected: boolean, ids: WeaponId[]) {
     ["RANGE", w.range[1] / maxOf(ids, (i) => Math.min(weapon(i).range[1], 70))],
     ["HANDLE", 1 - (w.adsMs - 100) / 400],
   ];
+  const lvl = levelOf(career.xp).level;
+  if (!selected && !isUnlocked(id, lvl)) return `<div class="card locked" data-id="${id}" data-locked="1"><b>${esc(w.name)}</b>${esc(w.type)}<div class="lock">&#128274; Unlocks at level ${unlockLevel(id)}</div></div>`;
   return `<div class="card ${selected ? "sel" : ""}" data-id="${id}"><b>${esc(w.name)}</b>${esc(w.type)}<div class="bars">${bars.map(([k, v]) => `<span>${k}</span><div class="bar"><i style="width:${Math.max(5, Math.min(100, v * 100))}%"></i></div>`).join("")}</div><div style="margin-top:4px">TTK ${Math.round(ttk)} ms &middot; ${w.mag} rds</div></div>`;
 }
 function renderLoadout() {
@@ -302,6 +305,7 @@ function renderLoadout() {
   for (const el of document.querySelectorAll<HTMLElement>("#primaries .card, #secondaries .card")) {
     el.onclick = () => {
       const id = el.dataset.id as WeaponId;
+      if (el.dataset.locked) { sfx.click(); return; }
       if (WEAPONS[id].slot === "primary") settings.primary = id; else settings.secondary = id;
       saveSettings(settings);
       sfx.click();
@@ -482,7 +486,10 @@ function showEnd(r: MatchResult) {
     const camoUnlocks = Object.keys(stats.byWeapon).filter((w) => w in WEAPONS).flatMap((w) =>
       CAMOS.filter((d) => !d.rule && camoUnlocked(career, w, d) && !camoUnlocked(prevCareer, w, d)).map((d) =>
         `<div class="unlock"><span class="camo" style="display:inline-block;background:${camoSwatch(d)}"></span><div><b>New camo:</b> ${esc(d.name)} for ${esc(WEAPONS[w as WeaponId].name)}</div></div>`));
-    const unlocks = finished.map((c) => `<div class="unlock"><span class="chk">&#10003;</span><div><b>Challenge complete:</b> ${esc(c.text)} <span class="muted">+${c.xp} XP</span></div></div>`).join("") + camoUnlocks.join("") + newCards.map((c) => `<div class="unlock"><img src="${cardUrl(c.id, settings.name || "You", lv.level, 300)}" alt=""><div><b>New calling card:</b> ${esc(c.name)}<br><span class="muted">${esc(c.how)}</span></div></div>`).join("");
+    const guns = newlyUnlocked(before, lv.level).map((id) => `<div class="unlock"><span class="chk">&#9733;</span><div><b>New weapon:</b> ${esc(WEAPONS[id].name)} <span class="muted">${esc(WEAPONS[id].type)}</span></div></div>`).join("");
+    const nu = nextUnlock(lv.level);
+    const hint = nu ? `<p class="muted">Next unlock: ${esc(WEAPONS[nu.id].name)} at level ${nu.level}</p>` : "";
+    const unlocks = guns + hint + finished.map((c) => `<div class="unlock"><span class="chk">&#10003;</span><div><b>Challenge complete:</b> ${esc(c.text)} <span class="muted">+${c.xp} XP</span></div></div>`).join("") + camoUnlocks.join("") + newCards.map((c) => `<div class="unlock"><img src="${cardUrl(c.id, settings.name || "You", lv.level, 300)}" alt=""><div><b>New calling card:</b> ${esc(c.name)}<br><span class="muted">${esc(c.how)}</span></div></div>`).join("");
     $("end-progress").innerHTML = `<h3>+${xp} XP${lv.level > before ? ` &middot; <span style="color:var(--accent)">Level up! ${lv.level}</span>` : ` &middot; Level ${lv.level}`}</h3><div class="xpbar"><i style="width:${(100 * lv.into) / lv.need}%"></i></div>${unlocks}`;
     renderProfile();
   } else $("end-progress").innerHTML = "";
