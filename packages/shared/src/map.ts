@@ -1,4 +1,5 @@
 import type { Vec3 } from "./math.ts";
+import { MOVE } from "./tuning.ts";
 import { mirrorProps, propColliders, type Prop } from "./props.ts";
 import type { Zone } from "./hazards.ts";
 
@@ -23,8 +24,29 @@ export interface GameMap {
   props?: Prop[];
   /** Ground hazards. */
   zones?: Zone[];
+  /** Launch pads: step on one to be thrown to its landing spot. */
+  pads?: Pad[];
   /** Credit line shown in the lobby for maps built from premade kits. */
   credit?: string;
+}
+
+/** A launch pad on the ground at `at` that throws the player in an arc to `to`. */
+export interface Pad {
+  at: Vec3;
+  to: Vec3;
+  /** Trigger radius in meters. */
+  r: number;
+  /** Launch velocity, worked out from the arc (see padBoost). */
+  boost: Vec3;
+}
+
+/** Build a pad whose arc peaks `lift` meters above the higher end and lands on `to`. */
+export function pad(at: Vec3, to: Vec3, lift = 1.6, r = 0.9): Pad {
+  const g = MOVE.gravity;
+  const apex = Math.max(at.y, to.y) + lift;
+  const vy = Math.sqrt(2 * g * (apex - at.y));
+  const t = vy / g + Math.sqrt((2 * (apex - to.y)) / g);
+  return { at, to, r, boost: { x: (to.x - at.x) / t, y: vy, z: (to.z - at.z) / t } };
 }
 
 export type MapId = "yard" | "terminal" | "ridge" | "outpost" | "downtown" | "scrapyard" | "foundry" | "rooftops";
@@ -335,6 +357,11 @@ const foundry: GameMap = {
     b(6, 0, 8, 1.6, 0.9, 0, "platform", C_RUST),
     b(0, 0, 2.4, 2.4, 2.6, 0, "container", C_STEEL),
   ],
+  pads: [
+    // Over the fire and up onto each furnace roof.
+    pad({ x: 11, y: 0, z: -9 }, { x: 18, y: 5, z: -9 }),
+    pad({ x: -11, y: 0, z: 9 }, { x: -18, y: 5, z: 9 }),
+  ],
   zones: [
     { kind: "fire", min: { x: 14, z: -10.5 }, max: { x: 14.6, z: -7.5 }, dps: 60 },
     { kind: "fire", min: { x: -14.6, z: 7.5 }, max: { x: -14, z: 10.5 }, dps: 60 },
@@ -390,6 +417,13 @@ const rooftops = propMap({
     ]),
     // The tall block in the middle (roof at 6 m).
     b(0, 0, 10, 4.4, 6, 0, "wall", C_BRICK),
+  ],
+  pads: [
+    // From the alleys beside each spawn up onto the corner roofs.
+    pad({ x: -6, y: 0, z: -17 }, { x: -14, y: 5, z: -14 }),
+    pad({ x: 6, y: 0, z: -17 }, { x: 16, y: 5, z: -16 }),
+    pad({ x: 6, y: 0, z: 17 }, { x: 14, y: 5, z: 14 }),
+    pad({ x: -6, y: 0, z: 17 }, { x: -16, y: 5, z: 16 }),
   ],
   zones: [
     // Live wires spilling from a broken AC unit on each side roof.

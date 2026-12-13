@@ -1,6 +1,6 @@
 import { MOVE, PLAYER } from "./tuning.ts";
 import { clamp, forwardXZ, lerp, type Vec3 } from "./math.ts";
-import type { Box } from "./map.ts";
+import type { Box, Pad } from "./map.ts";
 import { collidesAny, moveAndCollide, onGround, playerAabb } from "./physics.ts";
 
 export type { Vec3 } from "./math.ts";
@@ -94,6 +94,8 @@ export interface MoveContext {
   ads: boolean;
   /** False while dead or frozen. */
   canMove: boolean;
+  /** Launch pads on the map. */
+  pads?: readonly Pad[];
 }
 
 function tryMantle(s: MoveState, fx: number, fz: number, boxes: readonly Box[]): boolean {
@@ -311,6 +313,21 @@ export function stepMovement(prev: MoveState, input: PlayerInput, dt: number, ct
     s.vel.z += wishZ * 4 * dt;
     const ns = Math.hypot(s.vel.x, s.vel.z);
     if (ns > 0) { s.vel.x *= speed / ns; s.vel.z *= speed / ns; }
+  }
+
+  // --- Launch pads: standing on one throws you along its arc.
+  if (s.grounded && ctx.pads) {
+    for (const p of ctx.pads) {
+      if (Math.abs(s.pos.y - p.at.y) > 0.3) continue;
+      const dx = s.pos.x - p.at.x, dz = s.pos.z - p.at.z;
+      if (dx * dx + dz * dz > p.r * p.r) continue;
+      s.vel = { ...p.boost };
+      s.grounded = false;
+      s.slide = 0;
+      s.trick = 0;
+      s.wallBounced = false;
+      break;
+    }
   }
 
   // --- Jump, slide-hop, wall-bounce.

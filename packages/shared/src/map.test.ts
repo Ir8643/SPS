@@ -34,3 +34,25 @@ describe("rooftops", () => {
     expect(climb(Math.PI, 5)).toBeCloseTo(5, 1); // north onto the roof
   });
 });
+
+describe("launch pads", () => {
+  for (const id of MAP_IDS) {
+    for (const [i, p] of (MAPS[id].pads ?? []).entries()) {
+      it(`${id} pad ${i} lands near its target`, async () => {
+        const { TICK_SECONDS, emptyInput, newMoveState, stepMovement } = await import("./index.ts");
+        const map = MAPS[id];
+        const ctx = { boxes: map.boxes, pads: map.pads, speedMult: 1, ads: false, canMove: true };
+        let s = newMoveState({ ...p.at });
+        let launched = false;
+        for (let t = 0; t < 400; t++) {
+          s = stepMovement(s, emptyInput(t), TICK_SECONDS, ctx);
+          if (!s.grounded) launched = true;
+          if (launched && s.grounded) break;
+        }
+        expect(launched).toBe(true);
+        expect(s.pos.y).toBeCloseTo(p.to.y, 1);
+        expect(Math.hypot(s.pos.x - p.to.x, s.pos.z - p.to.z)).toBeLessThan(1.2);
+      });
+    }
+  }
+});
