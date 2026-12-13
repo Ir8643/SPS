@@ -714,6 +714,15 @@ export class Match extends DurableObject<Env> {
     }
     const trick = isTricking(by.move);
     this.events.push({ e: "kill", killer: by.id, victim: victim.id, weapon: wid, headshot: zone === "head", trick });
+    // Bots sometimes tag a nearby wall after a kill.
+    if (by.bot && by !== victim && by.alive && this.now - by.lastSprayAt > 30 && Math.random() < 0.25) {
+      const eye: Vec3 = { x: by.move.pos.x, y: by.move.pos.y + eyeHeight(by.move), z: by.move.pos.z };
+      for (let k = 0; k < 8; k++) {
+        const dir = lookDir(by.lastInput.yaw + (k * Math.PI) / 4, -0.05);
+        const hit = sprayHit(eye, dir, this.map.boxes);
+        if (hit && Math.abs(hit.n.y) < 0.5) { by.lastSprayAt = this.now; this.events.push({ e: "spray", by: by.id, at: hit.at, n: hit.n, card: by.card }); break; }
+      }
+    }
     // Infected: any survivor death turns them.
     if (this.mode === "infected" && victim.team === 0) {
       victim.team = 1;

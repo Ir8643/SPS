@@ -87,6 +87,7 @@ export class Course {
   }
 
   get rings() { return this.points.length - 1; }
+  get nextRing(): Vec3 | null { return this.points[this.next] ?? null; }
   get start() { return this.points[0]!; }
   get best() { return bestTime(this.map); }
   /** Yaw that faces the first ring from the start. */

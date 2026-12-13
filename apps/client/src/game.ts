@@ -549,6 +549,7 @@ export class Game {
         this.correction.set(0, 0, 0);
         const sp = m.players.find((p) => p.id === this.myId);
         if (sp) { this.yaw = sp.yaw; this.pitch = 0; }
+        if (this.mode === "oneshot" && sp?.level === 1 && this.phase === "playing") { this.hud.message('<span style="color:#fbbf24">Last life!</span>', 2.5); this.sfx.countdown(true); }
       } else if (err > 0.001 && err < 3) {
         this.correction.add(before.sub(after));
         this.lastCorrection = err;
@@ -910,7 +911,13 @@ export class Game {
   }
 
   /** Marks for the radar. */
-  private radarMarks() { return this.marks.map((m) => ({ x: m.pos.x, z: m.pos.z, enemy: m.enemy })); }
+  private radarMarks() {
+    const out = this.marks.map((m) => ({ x: m.pos.x, z: m.pos.z, enemy: m.enemy }));
+    // Parkour: the next ring shows like a ping.
+    const ring = this.course && this.course.finished === null ? this.course.nextRing : null;
+    if (ring) out.push({ x: ring.x, z: ring.z, enemy: false });
+    return out;
+  }
 
   /** Names over teammates, and over an enemy under your crosshair. */
   private dmgNums: { el: HTMLDivElement; pos: THREE.Vector3; t: number }[] = [];
