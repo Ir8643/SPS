@@ -88,7 +88,8 @@
         </div>
         <div class="arm-center">
           <canvas id="gun-preview"></canvas>
-          <div class="muted" style="font-size:11px;text-align:center">Drag to turn</div>
+          <p id="armory-midmatch" class="muted" hidden>Changes apply when you next spawn.</p>
+          <div id="drag-hint" class="muted" style="font-size:11px;text-align:center">Drag to turn</div>
           <div id="gun-stats"></div>
         </div>
         <div class="arm-right">
@@ -153,6 +154,7 @@
       <div class="panel narrow">
         <h2>Paused</h2>
         <button id="resume" class="primary">Resume</button>
+        <button id="pause-loadout">Change loadout</button>
         <button id="pause-settings">Settings</button>
         <button id="pause-leave" class="ghost">Leave match</button>
       </div>

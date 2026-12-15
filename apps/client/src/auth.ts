@@ -6,6 +6,8 @@ export interface Account {
   email: string | null;
   username: string | null;
   level: number;
+  /** Granted every gun regardless of level. */
+  allGuns: boolean;
 }
 
 let account: Account | null = null;
@@ -19,7 +21,7 @@ export async function initAuth(): Promise<Account | null> {
     if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) return null;
     const { createClient } = await import("@supabase/supabase-js");
     const client = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
-    account = { client, userId: null, email: null, username: null, level: 1 };
+    account = { client, userId: null, email: null, username: null, level: 1, allGuns: false };
     const { data } = await client.auth.getSession();
     if (data.session) await loadProfile(data.session.user.id, data.session.user.email ?? null);
     return account;
@@ -35,6 +37,8 @@ async function loadProfile(userId: string, email: string | null) {
   const { data } = await account.client.from("profiles").select("username, level").eq("id", userId).maybeSingle();
   account.username = (data?.username as string | undefined) ?? null;
   account.level = (data?.level as number | undefined) ?? 1;
+  const { data: grant } = await account.client.from("account_unlocks").select("all_guns").eq("user_id", userId).maybeSingle();
+  account.allGuns = grant?.all_guns === true;
 }
 
 /** Re-reads the session after a sign-in or sign-out. */
@@ -42,7 +46,7 @@ export async function refreshSession(): Promise<void> {
   if (!account) return;
   const { data } = await account.client.auth.getSession();
   if (data.session) await loadProfile(data.session.user.id, data.session.user.email ?? null);
-  else { account.userId = null; account.username = null; account.email = null; }
+  else { account.userId = null; account.username = null; account.email = null; account.allGuns = false; }
 }
 
 export async function sendMagicLink(email: string): Promise<string | null> {
@@ -59,7 +63,7 @@ export async function ensureProfile(name: string): Promise<void> {
 
 export async function signOut() {
   await account?.client.auth.signOut();
-  if (account) { account.userId = null; account.username = null; account.email = null; }
+  if (account) { account.userId = null; account.username = null; account.email = null; account.allGuns = false; }
 }
 
 export async function accessToken(): Promise<string | undefined> {
