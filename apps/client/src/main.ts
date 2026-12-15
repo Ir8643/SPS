@@ -33,7 +33,7 @@ import { ATTACHMENTS, ATTACHMENT_IDS, type AttachmentId } from "@sps/shared";
 import { bestTime, fmtTime } from "./course.ts";
 import { isUnlocked, newlyUnlocked, nextUnlock, unlockLevel } from "./unlocks.ts";
 import { dailyView, recordDaily, resetsIn } from "./challenges.ts";
-import { accuracy, CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, recordMatch, saveCareer } from "./profile.ts";
+import { accuracy, CARDS, cardUrl, drawCard, favouriteWeapon, levelOf, loadCareer, MAX_LEVEL, recordMatch, saveCareer, xpToReach } from "./profile.ts";
 import { loadSettings, saveSettings, type Settings } from "./settings.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -868,7 +868,9 @@ async function refreshAccount() {
     $("signin").textContent = "Sign in";
     $("account").textContent = "Playing as a guest. Sign in to save stats and XP.";
   }
-  // Account grants (every gun) change which cards are locked.
+  // Account grants: max level lifts this device's career to the top level.
+  if (account.maxLevel && career.xp < xpToReach(MAX_LEVEL)) { career.xp = xpToReach(MAX_LEVEL); saveCareer(career); }
+  // Account grants (every gun, max level) change which cards are locked.
   renderLoadout();
 }
 async function refreshLeaderboard() {

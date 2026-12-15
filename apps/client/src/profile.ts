@@ -55,9 +55,13 @@ export function saveCareer(c: Career) { localStorage.setItem(KEY, JSON.stringify
 
 /** XP needed to go from level n to n+1. */
 export const xpForLevel = (n: number) => 800 + n * 200;
+/** The top career level, and the total XP it takes to reach it. */
+export const MAX_LEVEL = 99;
+export const xpToReach = (level: number) => { let t = 0; for (let n = 1; n < level; n++) t += xpForLevel(n); return t; };
+
 export function levelOf(xp: number): { level: number; into: number; need: number } {
   let level = 1, left = xp;
-  while (left >= xpForLevel(level) && level < 99) { left -= xpForLevel(level); level++; }
+  while (left >= xpForLevel(level) && level < MAX_LEVEL) { left -= xpForLevel(level); level++; }
   return { level, into: left, need: xpForLevel(level) };
 }
 
