@@ -47,7 +47,7 @@ if (!localStorage.getItem("sps.settings")?.includes('"classes"')) {
 }
 let preview: GunPreview | null = null;
 let armoryTab = "primary";
-let armoryReturn: "menu" | "lobby" = "menu";
+let armoryReturn: "menu" | "lobby" | "pause" = "menu";
 const sfx = new Sfx();
 sfx.volume = settings.volume;
 const music = new Music(() => sfx.context());
@@ -436,7 +436,7 @@ function card(id: WeaponId, selected: boolean, ids: WeaponId[]) {
     ["RANGE", w.range[1] / maxOf(ids, (i) => Math.min(weapon(i).range[1], 70))],
     ["HANDLE", 1 - (w.adsMs - 100) / 400],
   ];
-  const lvl = levelOf(career.xp).level;
+  const lvl = account?.allGuns ? Infinity : levelOf(career.xp).level;
   if (!selected && !isUnlocked(id, lvl)) return `<div class="card locked" data-id="${id}" data-locked="1"><b>${esc(w.name)}</b>${esc(w.type)}<div class="lock">&#128274; Unlocks at level ${unlockLevel(id)}</div></div>`;
   return `<div class="card ${selected ? "sel" : ""}" data-id="${id}"><b>${esc(w.name)}</b>${esc(w.type)}<div class="bars">${bars.map(([k, v]) => `<span>${k}</span><div class="bar"><i style="width:${Math.max(5, Math.min(100, v * 100))}%"></i></div>`).join("")}</div><div style="margin-top:4px">TTK ${Math.round(ttk)} ms &middot; ${w.mag} rds</div></div>`;
 }
@@ -515,11 +515,18 @@ function renderClassViews() {
   for (const el of document.querySelectorAll<HTMLElement>("#classes .classitem, #lobby-classes .classchip")) el.onclick = () => selectClass(Number(el.dataset.i));
 }
 
-function openArmory(from: "menu" | "lobby") {
+function openArmory(from: "menu" | "lobby" | "pause") {
   armoryReturn = from;
   show("armory");
-  preview ??= new GunPreview($<HTMLCanvasElement>("gun-preview"));
-  preview.start();
+  // Mid-match there is already a 3D scene running: skip the gun preview (phones have little GPU memory).
+  const inMatch = from === "pause";
+  $("gun-preview").hidden = inMatch;
+  $("armory-midmatch").hidden = !inMatch;
+  $("drag-hint").hidden = inMatch;
+  if (!inMatch) {
+    preview ??= new GunPreview($<HTMLCanvasElement>("gun-preview"));
+    preview.start();
+  }
   loadoutChanged();
 }
 function closeArmory() {
@@ -766,6 +773,7 @@ $("resume").onclick = () => { show(null); game?.lock(); };
 addEventListener("sps-resume", () => { if (game && !$("pause").hidden) show(null); });
 $("pause-leave").onclick = () => leaveMatch();
 $("pause-settings").onclick = () => openSettings("pause");
+$("pause-loadout").onclick = () => openArmory("pause");
 
 function openSettings(from: typeof settingsReturn) {
   settingsReturn = from;
@@ -843,6 +851,7 @@ $("settings-done").onclick = () => {
 
 addEventListener("keydown", (e) => {
   if (e.code === "Escape" && !$("settings").hidden && settingsReturn === "pause") { show("pause"); }
+  if (e.code === "Escape" && !$("armory").hidden && armoryReturn === "pause") closeArmory();
 });
 document.addEventListener("pointerlockchange", () => document.body.classList.toggle("unlocked", !!game && !game.locked && $("pause").hidden === false));
 
@@ -859,6 +868,8 @@ async function refreshAccount() {
     $("signin").textContent = "Sign in";
     $("account").textContent = "Playing as a guest. Sign in to save stats and XP.";
   }
+  // Account grants (every gun) change which cards are locked.
+  renderLoadout();
 }
 async function refreshLeaderboard() {
   const rows = await leaderboard();
